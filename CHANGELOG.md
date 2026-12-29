@@ -2,6 +2,15 @@
 
 The app and the camera extension have independent version numbers. The [developer guide](DEVELOPMENT.md#workflow-compatibility-and-recovery) describes workflow backups and compatibility.
 
+## 1.2.0 · December 29, 2026
+
+- Added **Record to File** for video-only H.264 MP4s and **Snapshot** for full-size PNGs. Branch off a blue wire, choose a folder and control each output from the inspector or menu bar. The app now has write access to user-selected locations.
+- Added **Crop & Zoom** with draggable framing and **Color Correction** with brightness, contrast, saturation and warmth. The Vision mask follows upstream crops and reflections.
+- The toolbox starts with Sources and ends with Destinations. The Shortcuts section follows Layers, and Transforms comes after Data. The toolbox, canvas and inspector now use **Image**, **Blur** and **Wallpaper**. Previous default names update when you open a workflow, including numbered names. Search also accepts the old names.
+- Added **Blur** and **Wallpaper** with Apple Vision. Adjust edge tightness, feathering, smoothing and quality independently on each node. Choose a replacement photo or connect a purple image source.
+- Added a one-time pre-1.2.0 workflow snapshot. Earlier versions cannot open a library once it contains the new background, adjustment or file destination nodes. The app and camera extension are both 1.2.0 (14). The camera identity, shared video format and workflow schema 2 are unchanged. See the [release notes](docs/releases/v1.2.0.md).
+- Verified the universal build, synthetic camera branches, person masks, all 20 toolbox drops, MP4 playback and PNG snapshots. A remote viewer, a second Mac and sustained recording under load remain unverified.
+
 ## 1.1.0 · December 29, 2026
 
 - Added a layers icon in the macOS menu bar. Check camera status, reopen the editor, stop publishing, stop the camera or quit.

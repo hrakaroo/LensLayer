@@ -10,7 +10,7 @@ struct WireLayout {
         let input: UUID?
         let image: UUID?
         let output: Signal?
-        let overlay: Bool
+        let hasImageInput: Bool
 
         init(_ node: Node, at point: CGPoint? = nil) {
             id = node.id
@@ -18,12 +18,12 @@ struct WireLayout {
             input = node.input
             image = node.imageInput
             output = node.outputType
-            overlay = node.kind == .overlay
+            hasImageInput = node.kind.hasImageInput
         }
         var box: CGRect { CGRect(origin: origin, size: WireLayout.size) }
         var outlet: CGPoint { CGPoint(x: box.maxX, y: origin.y + 86) }
         func inlet(secondary: Bool, imageFirst: Bool) -> CGPoint {
-            let offset: CGFloat = overlay ? (secondary == imageFirst ? 54 : 122) : 86
+            let offset: CGFloat = hasImageInput ? (secondary == imageFirst ? 54 : 122) : 86
             return CGPoint(x: origin.x, y: origin.y + offset)
         }
     }
@@ -72,7 +72,7 @@ struct WireLayout {
 
     func hitPort(_ p: CGPoint, output: Bool, layers: [Node], zoom: CGFloat) -> Socket? {
         for n in layers.reversed() where output ? n.kind.hasOutput : n.kind.hasInput {
-            for second in (!output && n.kind == .overlay ? [false, true] : [false]) {
+            for second in (!output && n.kind.hasImageInput ? [false, true] : [false]) {
                 let q = port(n, output, second)
                 if hypot(p.x - q.x, p.y - q.y) <= min(31, max(15, 12 / zoom)) {
                     return Socket(node: n.id, secondary: second)

@@ -6,6 +6,7 @@ struct MonitorView: View {
     let studio: Studio
     let node: Node
     @State private var start: Mark?
+    @State private var panStart: CropSettings?
 
     var body: some View {
         GeometryReader { geo in
@@ -15,6 +16,19 @@ struct MonitorView: View {
                     Label("Connect an input", systemImage: "cable.connector").foregroundStyle(Color.quiet)
                 } else if let image = monitor.frames[node.id] {
                     Image(decorative: image, scale: 1).resizable()
+                    if node.kind == .cropZoom, node.enabled, node.framing.zoom > 1 {
+                        Color.clear.contentShape(Rectangle()).gesture(
+                            DragGesture(coordinateSpace: .named("picture")).onChanged { value in
+                                let origin = panStart ?? node.framing
+                                panStart = origin
+                                let x = value.translation.width / (geo.size.width * (origin.zoom - 1))
+                                let y = value.translation.height / (geo.size.height * (origin.zoom - 1))
+                                studio.change(node.id, group: "pan") {
+                                    $0.framing.x = min(1, max(0, origin.x - x))
+                                    $0.framing.y = min(1, max(0, origin.y - y))
+                                }
+                            }.onEnded { _ in panStart = nil })
+                    }
                     if node.kind == .overlay, node.mark.visible, let logo = studio.images.image(for: node) {
                         let box = node.mark.rect(CGSize(width: logo.width, height: logo.height), in: geo.size)
                         Color.clear.frame(width: max(20, box.width), height: max(20, box.height))
@@ -59,6 +73,8 @@ struct LargePreview: View {
                 Spacer()
                 if node.kind == .overlay {
                     Text("Drag the layer to position it").foregroundStyle(Color.quiet)
+                } else if node.kind == .cropZoom, node.enabled, node.framing.zoom > 1 {
+                    Text("Drag to reframe").foregroundStyle(Color.quiet)
                 }
                 Button("Done") { studio.expanded = false }.keyboardShortcut(.defaultAction)
             }
@@ -124,12 +140,16 @@ struct Inspector: View {
                         } else {
                             DataPreview(studio: studio, node: node).frame(height: 135)
                         }
-                        if node.kind == .overlay { inputs(node, secondary: true) }
+                        if node.kind.hasImageInput { inputs(node, secondary: true) }
                         if node.kind.hasInput { inputs(node) }
                         Divider()
                         switch node.kind {
+                        case .cropZoom, .colorCorrection: AdjustmentInspector(studio: studio, node: node)
+                        case .record, .snapshot: FileInspector(studio: studio, node: node)
                         case .overlay: overlay(node)
                         case .mirror, .flipVertical: transform(node)
+                        case .backgroundBlur, .replaceBackground:
+                            BackgroundInspector(studio: studio, node: node)
                         case .image: imageSource(node)
                         case .countdown: CountdownInspector(studio: studio, node: node)
                         case .watermark: EmptyView()
@@ -153,6 +173,8 @@ struct Inspector: View {
     }
     func inputs(_ node: Node, secondary: Bool = false) -> some View {
         let signal: Signal = secondary ? .image : node.inputType ?? .video
+        let local = secondary && node.kind == .replaceBackground
+            ? (node.asset == nil ? "Built-in landscape" : "Chosen image") : "Disconnected"
         return
             HStack {
                 Circle().fill(Color(nsColor: signal.color)).frame(width: 8, height: 8)
@@ -164,7 +186,7 @@ struct Inspector: View {
                         get: { secondary ? node.imageInput : node.input },
                         set: { studio.link($0, to: node.id, secondary: secondary) })
                 ) {
-                    Text("Disconnected").tag(nil as UUID?)
+                    Text(local).tag(nil as UUID?)
                     ForEach(
                         studio.graph.nodes.filter {
                             (try? studio.graph.checkLink($0.id, to: node.id, secondary: secondary)) != nil
@@ -268,7 +290,7 @@ struct Inspector: View {
     }
     @ViewBuilder private func imageSource(_ node: Node) -> some View {
         let targets = studio.graph.receivers(of: node.id)
-        SectionTitle("Image source")
+        SectionTitle(node.kind.title)
         Text(node.imageName ?? (node.asset == nil ? "Built-in logo" : "Imported image"))
             .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.quiet)
         HStack {
@@ -283,7 +305,7 @@ struct Inspector: View {
             }
         }
         if targets.isEmpty {
-            Text("Connect the purple output to an Overlay to place this image on video.").foregroundStyle(
+            Text("Connect to Overlay or Wallpaper using a purple port.").foregroundStyle(
                 Color.quiet)
         } else {
             Divider()
@@ -340,14 +362,14 @@ struct Inspector: View {
                 Button("Edit \(source.title)") { studio.focus = source.id }.buttonStyle(.plain).foregroundStyle(
                     Color.jade)
                 if studio.images.blocks(node) {
-                    Text("Missing image. Choose a replacement in Image Source.").foregroundStyle(.orange)
+                    Text("Missing image. Choose a replacement in the Image node.").foregroundStyle(.orange)
                 }
             } else {
                 Button(source.kind == .countdown ? "Edit countdown" : "Edit text") { studio.focus = source.id }.buttonStyle(.plain).foregroundStyle(Color.jade)
             }
         } else {
-            Text("Connect Image Source, Countdown or Text to the purple port.").foregroundStyle(Color.quiet)
-            Button("Add Image Source") { studio.quickAdd(.image) }
+            Text("Connect Image, Countdown or Text to the purple port.").foregroundStyle(Color.quiet)
+            Button("Add \(NodeKind.image.title)") { studio.quickAdd(.image) }
         }
         slider("Opacity", node, \.opacity, 0...1)
         slider("Width", node, \.size, 0.05...0.8)

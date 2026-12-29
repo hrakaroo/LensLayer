@@ -29,12 +29,21 @@ final class LensLayerDelegate: NSObject, NSApplicationDelegate {
     let studio = Studio()
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard studio.recordingID != nil || studio.finishingID != nil || studio.snapshotID != nil else {
+            return .terminateNow
+        }
+        studio.finishBeforeQuitting { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
     func applicationWillTerminate(_ notification: Notification) { studio.shutdown() }
 }
 
 private extension Studio {
     var appName: String { previewOnly ? "LensLayer Preview" : "LensLayer" }
     var cameraStatus: String {
+        if recordingID != nil { return sending ? "Publishing · Recording" : "Recording" }
+        if finishingID != nil { return "Finishing recording…" }
         if sending { return "Publishing" }
         return running ? "Camera on · Local only" : "Camera off"
     }
@@ -44,7 +53,8 @@ private extension Studio {
 private struct CameraMenuIcon: View {
     @ObservedObject var studio: Studio
     var body: some View {
-        let symbol = studio.sending ? "square.stack.3d.up.fill" : "square.stack.3d.up"
+        let symbol = studio.recordingID != nil
+            ? "record.circle.fill" : (studio.sending ? "square.stack.3d.up.fill" : "square.stack.3d.up")
         if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: studio.menuStatus) {
             Image(nsImage: icon).renderingMode(.template)
                 .accessibilityLabel(studio.menuStatus)
@@ -65,6 +75,17 @@ private struct CameraMenu: View {
         Button("Show \(studio.appName)") {
             NSApp.activate()
             openWindow(id: LensLayer.editorID)
+        }
+        if studio.recordingID != nil {
+            Button("Stop Recording") { studio.stopRecording() }
+        }
+        ForEach(studio.graph.nodes.filter { $0.kind.isFileOutput }) { node in
+            if node.kind == .snapshot || studio.recordingID == nil {
+                let action = node.kind == .snapshot ? "Take Snapshot" : "Start Recording"
+                Button(node.title == node.kind.title ? action : action + " · " + node.title) {
+                    studio.captureFile(node.id)
+                }.disabled(!studio.canCapture(node))
+            }
         }
         if studio.sending {
             Button("Stop Publishing") { studio.stopPublishing() }
@@ -100,6 +121,7 @@ struct ToolIcon: View {
             .background(Color(nsColor: kind.tint).opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
     }
 }
+
 struct Tool: View {
     let viewport: Viewport
     @ObservedObject var studio: Studio
@@ -107,8 +129,12 @@ struct Tool: View {
     @State private var hover = false
     private var hint: String {
         switch kind {
+        case .cropZoom, .colorCorrection: return "Drop on a blue wire before Overlay to leave graphics unchanged"
+        case .record: return "Drop on a blue wire to branch off a video-only MP4 recording"
+        case .snapshot: return "Drop on a blue wire to save a full-resolution PNG from that point"
         case .mirror, .flipVertical: return "Drop onto a blue video wire or a purple image wire"
-        case .watermark: return "Add an Image Source and an Overlay together"
+        case .backgroundBlur, .replaceBackground: return "Drop on a blue wire before Overlay to keep graphics sharp"
+        case .watermark: return "Add an Image and an Overlay together"
         case .countdown: return "Drop on a video wire for a countdown overlay, or on empty space for a local timer"
         default: return "Drag onto the canvas or click to add beside the selection"
         }
@@ -116,7 +142,7 @@ struct Tool: View {
     var body: some View {
         HStack(spacing: 9) {
             ToolIcon(kind: kind)
-            Text(kind.title).fontWeight(.medium)
+            Text(kind.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Image(systemName: "circle.grid.2x3.fill").font(.system(size: 11)).foregroundStyle(.secondary)
         }.padding(8).background(Color.white.opacity(hover ? 0.11 : 0.045), in: RoundedRectangle(cornerRadius: 10))
@@ -151,11 +177,12 @@ struct Toolbox: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     tools("Sources", [.camera, .image, .countdown])
+                    tools("Backgrounds", [.backgroundBlur, .replaceBackground])
                     tools("Layers", [.overlay])
-                    tools("Transforms", [.mirror, .flipVertical])
                     tools("Shortcuts", [.watermark])
                     tools("Data", [.http, .file, .sample, .extract, .text])
-                    tools("Destinations", [.preview, .output])
+                    tools("Transforms", [.mirror, .flipVertical, .cropZoom, .colorCorrection])
+                    tools("Destinations", [.preview, .output, .record, .snapshot])
                     if !NodeKind.allCases.contains(where: matches) {
                         Text("No matching tools").foregroundStyle(.secondary)
                     }
@@ -176,11 +203,19 @@ struct Toolbox: View {
         }.padding(.horizontal, 14).padding(.vertical, 20).frame(width: 195)
     }
     private func matches(_ kind: NodeKind) -> Bool {
-        if query.isEmpty || kind.title.localizedCaseInsensitiveContains(query) { return true }
+        if query.isEmpty || kind.title.localizedCaseInsensitiveContains(query)
+            || kind.previousTitle?.localizedCaseInsensitiveContains(query) == true
+        { return true }
         switch kind {
+        case .cropZoom: return "crop zoom pan framing".localizedCaseInsensitiveContains(query)
+        case .colorCorrection: return "brightness contrast saturation warmth colour".localizedCaseInsensitiveContains(query)
+        case .record: return "save video movie mp4 h264 recording".localizedCaseInsensitiveContains(query)
+        case .snapshot: return "save still photo png screenshot".localizedCaseInsensitiveContains(query)
         case .countdown: return "timer speaker time stopwatch clock".localizedCaseInsensitiveContains(query)
         case .mirror: return "flip horizontal left right".localizedCaseInsensitiveContains(query)
         case .flipVertical: return "upside down top bottom".localizedCaseInsensitiveContains(query)
+        case .backgroundBlur: return "portrait bokeh person".localizedCaseInsensitiveContains(query)
+        case .replaceBackground: return "virtual backdrop image photo person".localizedCaseInsensitiveContains(query)
         default: return false
         }
     }
@@ -428,13 +463,14 @@ struct Desk: View {
                                 "Drag the background to pan. Pinch or ⌘ scroll to zoom.\nPress F to fit, or Space to enlarge a selected node."
                             )
                             Text(
-                                "Watermark adds Image Source and Overlay together.\nUse the purple port for an image or text."
+                                "Watermark adds Image and Overlay together.\nUse the purple port for an image or text."
                             )
                             Text(
                                 "Drop Mirror or Flip Vertical onto a blue or purple wire.\nPut them before Overlay to keep text readable."
                             )
                             Text("Drop Countdown on a video wire. Select it and click Pop out to control it separately.")
-                            Text("Overlay inputs swap positions to reduce wire crossings.")
+                            Text("Place background effects before Overlay and turn off Zoom’s own blur.")
+                            Text("Drop Record to File or Snapshot on a blue wire to save that branch. Choose a folder in the inspector.")
                             Text("Changing the active route stops publishing.").foregroundStyle(Color.quiet)
                             Text(
                                 "Closing this window keeps LensLayer running. Use the layers icon in the menu bar to reopen it, stop the camera or quit."
@@ -482,6 +518,17 @@ struct Desk: View {
             Divider().frame(height: 12)
             Text("1280 × 720  ·  30 fps")
             Spacer()
+            if studio.recordingID != nil {
+                Button { studio.stopRecording() } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(.red).frame(width: 7, height: 7)
+                        Text(studio.startedRecording, style: .timer).monospacedDigit().fixedSize()
+                        Text("Stop recording")
+                    }
+                }.buttonStyle(.plain).foregroundStyle(.white)
+            } else if studio.finishingID != nil {
+                Text("Finishing recording…")
+            }
             if !installer.message.isEmpty { Text(installer.message).lineLimit(1) }
             if !studio.graph.outputs.isEmpty {
                 Menu {

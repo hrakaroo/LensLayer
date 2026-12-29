@@ -66,6 +66,40 @@ extension NodeKind {
     }
 }
 
+// Use the same camera-space geometry for video and the person mask, in wire order.
+extension Node {
+    var changesFraming: Bool {
+        enabled && (kind.isTransform || (kind == .cropZoom && framing.zoom > 1))
+    }
+
+    func reframe(_ input: CIImage) -> CIImage {
+        guard kind == .cropZoom else { return kind.reflected(input) }
+        let bounds = input.extent
+        let crop = framing
+        let scale = crop.zoom
+        // UI coordinates start at top left. Core Image starts at bottom left.
+        let move = CGAffineTransform(
+            a: scale, b: 0, c: 0, d: scale,
+            tx: -(scale - 1) * bounds.width * crop.x,
+            ty: -(scale - 1) * bounds.height * (1 - crop.y))
+        return input.clampedToExtent().transformed(by: move).cropped(to: bounds)
+    }
+}
+
+extension ColorSettings {
+    func apply(to image: CIImage) -> CIImage {
+        let adjusted = image.applyingFilter("CIColorControls", parameters: [
+            kCIInputBrightnessKey: brightness, kCIInputContrastKey: contrast, kCIInputSaturationKey: saturation,
+        ])
+        guard warmth != 0 else { return adjusted }
+        let shift = warmth * 0.32
+        return adjusted.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 1 + shift, y: 0, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 1 - shift, w: 0),
+        ])
+    }
+}
+
 /// Resolve all purple outputs once per edit. The inspector, canvas and renderer use the same images.
 struct SourceImages {
     private var images: [UUID: CGImage]
@@ -76,12 +110,12 @@ struct SourceImages {
     init() { images = [:] }
     init(_ graph: Workflow, assets: [UUID: CGImage], text: [UUID: CGImage] = [:], previous: SourceImages? = nil) {
         images = text
-        for source in graph.nodes where source.kind == .image {
+        for source in graph.nodes where source.kind == .image || source.kind == .replaceBackground {
             if let asset = source.asset {
                 images[source.id] = assets[asset]
                 if assets[asset] == nil { missing.insert(source.id) }
             } else {
-                images[source.id] = Samples.logo
+                images[source.id] = source.kind == .replaceBackground ? Samples.scene : Samples.logo
             }
         }
         // Edges can be rewired in any order. Resolve parents first and materialize shared images once.
@@ -106,12 +140,13 @@ struct SourceImages {
         }
     }
     func image(for node: Node) -> CGImage? {
-        if node.kind == .overlay { return node.imageInput.flatMap { images[$0] } }
+        if node.kind.hasImageInput, let input = node.imageInput { return images[input] }
         return images[node.id]
     }
     // Do not silently publish a route with a missing imported logo. An unavailable data label can wait.
     func blocks(_ node: Node) -> Bool {
-        node.mark.visible && node.mark.opacity > 0 && node.imageInput.map(missing.contains) == true
+        if node.kind == .replaceBackground { return node.enabled && image(for: node) == nil }
+        return node.mark.visible && node.mark.opacity > 0 && node.imageInput.map(missing.contains) == true
     }
 }
 
@@ -120,6 +155,8 @@ struct RenderPlan {
     let stages: [Node]
     let active: Set<UUID>
     let program: UUID?
+    let fileRoutes: [UUID: Set<UUID>]
+    let geometry: [UUID: [Node]]
     init(_ workflow: Workflow) {
         let paths = workflow.nodes.compactMap { workflow.path(to: $0.id) }
         var visited = Set<UUID>()
@@ -129,6 +166,17 @@ struct RenderPlan {
         let route = workflow.path(to: workflow.program) ?? []
         active = Set(route)
         program = route.last
+        var destinations = [UUID: Set<UUID>]()
+        var transforms = [UUID: [Node]]()
+        for node in stages {
+            if node.kind.isFileOutput { destinations[node.id] = Set(workflow.path(to: node.id) ?? []) }
+            if node.needsSegmentation {
+                transforms[node.id] = (workflow.path(to: node.id) ?? []).compactMap(workflow.node)
+                    .filter(\.changesFraming)
+            }
+        }
+        fileRoutes = destinations
+        geometry = transforms
     }
 }
 
@@ -139,8 +187,10 @@ final class Renderer {
     private var blocked = Set<UUID>()
     private(set) var plan = RenderPlan(Workflow(name: "Empty"))
     private var pool: CVPixelBufferPool?
+    private let backgrounds: BackgroundRenderer
 
-    init() {
+    init(segmenter: @escaping (BackgroundSettings.Quality) -> PersonSegmenting = VisionSegmenter.init) {
+        backgrounds = BackgroundRenderer(create: segmenter)
         let props: [CFString: Any] = [
             kCVPixelBufferWidthKey: 1280, kCVPixelBufferHeightKey: 720,
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
@@ -151,6 +201,7 @@ final class Renderer {
 
     func configure(_ workflow: Workflow, images: SourceImages) {
         plan = RenderPlan(workflow)
+        backgrounds.configure(plan.stages, images: images, bounds: bounds, context: context)
         blocked = Set(plan.stages.filter(images.blocks).map(\.id))
         var next: [UUID: Stamp] = [:]
         for node in plan.stages where node.kind == .overlay {
@@ -180,17 +231,35 @@ final class Renderer {
     }
 
     // Materialize once at each branch. Preview/Out and bypassed nodes alias the source buffer.
-    func render(_ input: CIImage, all: Bool) -> [UUID: CVPixelBuffer] {
+    func resetSegmentation() { backgrounds.reset() }
+
+    func render(
+        _ input: CIImage, all: Bool, live: Bool = true, publishing: Bool = true,
+        recording: UUID? = nil, snapshot: UUID? = nil
+    ) -> [UUID: CVPixelBuffer] {
+        let movie = recording.flatMap { plan.fileRoutes[$0] }
+        let still = snapshot.flatMap { plan.fileRoutes[$0] }
+        backgrounds.beginFrame()
         var frames: [UUID: CVPixelBuffer] = [:]
-        for stage in plan.stages where all || plan.active.contains(stage.id) {
+        var camera: CVPixelBuffer?
+        for stage in plan.stages {
+            guard all || (publishing && plan.active.contains(stage.id))
+                || movie?.contains(stage.id) == true || still?.contains(stage.id) == true else { continue }
             if stage.kind == .camera {
-                frames[stage.id] = rasterize(fit(input))
+                camera = rasterize(fit(input))
+                frames[stage.id] = camera
                 continue
             }
             guard let parent = stage.input, let frame = frames[parent] else { continue }
             if blocked.contains(stage.id) { continue }
-            if stage.kind.isTransform && stage.enabled {
-                frames[stage.id] = rasterize(stage.kind.reflected(CIImage(cvPixelBuffer: frame)))
+            if stage.needsSegmentation, let camera {
+                guard let result = backgrounds.apply(stage, to: CIImage(cvPixelBuffer: frame), camera: camera,
+                    geometry: plan.geometry[stage.id] ?? [], live: live) else { continue }
+                frames[stage.id] = rasterize(result)
+            } else if stage.changesFraming {
+                frames[stage.id] = rasterize(stage.reframe(CIImage(cvPixelBuffer: frame)))
+            } else if stage.kind == .colorCorrection, stage.enabled, stage.correction != ColorSettings() {
+                frames[stage.id] = rasterize(stage.correction.apply(to: CIImage(cvPixelBuffer: frame)))
             } else if let stamp = stamps[stage.id], stage.mark.visible && stage.mark.opacity > 0 {
                 guard let result = stamp.apply(to: CIImage(cvPixelBuffer: frame)) else { continue }
                 frames[stage.id] = rasterize(result)

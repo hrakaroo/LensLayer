@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Build and test](DEVELOPMENT.md) · [Version history](CHANGELOG.md)
 
-Use the built-in landscape to set up a workflow before you start your camera. The first workflow has **Camera → Overlay → Video Out**, with an **Image Source** connected to the Overlay. The workflow menu at the top left lets you create, duplicate, rename, switch and delete workflows.
+Use the built-in landscape to set up a workflow before you start your camera. The first workflow has **Camera → Overlay → Video Out**, with an **Image** node connected to the Overlay. The workflow menu at the top left lets you create, duplicate, rename, switch and delete workflows.
 
 ## Watermark and stock quote
 
@@ -14,7 +14,7 @@ Here is a sample frame from the [editor screenshot](docs/images/lenslayer-editor
 
 1. Choose **JSON overlay example…** in the workflow menu. Enter `Market update` and save. The example already connects the data nodes to the purple input of an Overlay. Rename that Overlay `Stock quote` in the inspector.
 2. In **Static JSON**, use the sample below. In **JSON Extract**, set the path to `$.price` and **Decimals** to `2`. In **Text**, set the template to `ACME  ${{value}}`, use **Mint** and enable **Dark background**. The symbol and dollar sign are literal text. Only the price comes from the selected field.
-3. Drag **Watermark** onto the blue wire between **Camera** and **Stock quote**. Rename the inserted Overlay `Watermark` and keep the built-in logo in **Image Source**. Your blue path should now be **Camera → Watermark → Stock quote → Video Out**.
+3. Drag **Watermark** onto the blue wire between **Camera** and **Stock quote**. Rename the inserted Overlay `Watermark` and keep the built-in logo in **Image**. Your blue path should now be **Camera → Watermark → Stock quote → Video Out**.
 4. Select each Overlay and use the corner buttons and sliders below. To fine-tune placement, drag the graphic in the inspector or enlarged preview. Select **Video Out** to check both layers together.
 
 ```json
@@ -26,16 +26,16 @@ Here is a sample frame from the [editor screenshot](docs/images/lenslayer-editor
 
 | Overlay name | Purple input | Corner | Width | Opacity | Softness |
 | --- | --- | --- | --- | --- | --- |
-| Watermark | Image Source | Bottom right | About 20% | 74% | 0.4 px |
+| Watermark | Image | Bottom right | About 20% | 74% | 0.4 px |
 | Stock quote | Text | Bottom left | 27% | 100% | 0 px |
 
 Try changing `price` to `99.5`. The badge should read **ACME $99.50**. The logo should stay in place. To update the price automatically, replace **Static JSON** with a [file or HTTP source](#data-sources) that provides the same field.
 
 ### What is a shortcut?
 
-A shortcut adds a small group of connected nodes in one action. **Watermark** creates an **Image Source** and an **Overlay** with opacity and softness already set. You can edit or replace either node independently. One Undo removes the pair immediately after insertion.
+A shortcut adds a small group of connected nodes in one action. **Watermark** creates an **Image** and an **Overlay** with opacity and softness already set. You can edit or replace either node independently. One Undo removes the pair immediately after insertion.
 
-**Image Source** supplies the artwork. Choose a transparent PNG for a custom logo. **Overlay** combines one blue video input with one purple graphic. The graphic can come from Image Source, Text, Countdown or an image transform. Chain Overlays to add more graphics. The last Overlay draws on top.
+For a custom logo, add **Image** from **Sources** and choose a transparent PNG. **Overlay** combines one blue video input with one purple graphic. The graphic can come from Image, Text, Countdown or an image transform. Chain Overlays to add more graphics. The last Overlay draws on top.
 
 - Use **Visible** to hide a layer without disconnecting it. **Reset** restores placement and appearance while keeping the source.
 - Use **Softness** sparingly on small lettering. It blurs the whole graphic.
@@ -51,9 +51,11 @@ A shortcut adds a small group of connected nodes in one action. **Watermark** cr
 | Lime | Single value | JSON Extract → Text |
 | Purple | Graphic with transparency | Text → Overlay |
 
+New nodes take their names from the toolbox. A second **Image** becomes **Image 2**. To rename a node, select it and edit its name at the top of the inspector.
+
 Drag between matching ports in either direction, or select a source in the inspector. Each input accepts one source. Drag from the same output again to branch. The editor rejects loops and incompatible connections. One workflow supports one physical camera and up to 128 nodes.
 
-**Follow the color of the dot.** Overlay can swap the heights of its connected inputs while you move nodes. Longer wires can bend around other cards when space allows. The layout does not change the connections. Crowded graphs may still have crossings.
+**Follow the color of the dot.** Overlay and Wallpaper can swap the heights of their connected inputs while you move nodes. Longer wires can bend around other cards when space allows. The layout does not change the connections. Crowded graphs may still have crossings.
 
 | Action | Control |
 | --- | --- |
@@ -64,6 +66,26 @@ Drag between matching ports in either direction, or select a source in the inspe
 | Enlarge a preview | Double-click a node or select it and press **Space** on the canvas. |
 | Disconnect or remove | Click a wire or node and press **Delete**. Removing a node disconnects downstream inputs. |
 | Undo or redo | Use the arrows above the canvas. Switching workflows clears this history. |
+
+## Background effects
+
+Find **Blur** and **Wallpaper** under **Backgrounds**, just below **Sources**. **Blur** softens the room behind you. **Wallpaper** replaces it with an image. Both use Apple Vision on your Mac to separate people from the room. A person can sit still and stay in focus.
+
+1. Turn off background effects in Zoom. Start the physical camera in LensLayer so you can check your outline.
+2. Drop **Blur** or **Wallpaper** on the blue wire **before the first Overlay**. For example, use **Camera → Blur → Overlay → Video Out** and connect your watermark to the purple Overlay input. You can also select Video Out and click a background tool to insert it before the first Overlay on that path.
+3. Adjust **Blur strength**, or choose **Choose image…** for a replacement photo. LensLayer copies imported artwork into the library and center-crops it to fill the video. Replacement starts with the built-in landscape. Connect an Image node to the purple input to share a photo across branches. Return to the built-in or chosen image using the Image menu.
+4. Review Video Out and click **Publish video**. Changing the wiring stops publishing for review. Adjusting the controls or toggling **Enabled** keeps the route intact.
+
+| Control | What to look for |
+| --- | --- |
+| Edge tightness | Move right to trim a fringe of background. Move left to recover hair or shoulders. |
+| Feather | Soften the boundary between you and the background. |
+| Smoothing | Increase to reduce flicker. Lower it if the outline trails movement. |
+| Vision quality | Start with Balanced. Try Fast for quicker movement and Accurate for more detail. Higher quality can lag behind gestures. |
+
+With no person in view, the effect covers the frame. The camera-off sample is a landscape, so choose a different photo to see the replacement there. Use the **Enabled** switch to compare against the input.
+
+Older versions cannot read a library containing either new tool. See [workflow recovery](DEVELOPMENT.md#workflow-compatibility-and-recovery) before downgrading.
 
 ## Speaker countdown
 
@@ -104,13 +126,36 @@ Choose a source and connect its green output to **JSON Extract**. Each source ca
 
 ## Branches and outputs
 
-Choose **Two-output example…** in the workflow menu. Both branches share the first overlay. One adds a second copy of the logo in the opposite corner. A single Image Source supplies both overlays.
+Choose **Two-output example…** in the workflow menu. Both branches share the first overlay. One adds a second copy of the logo in the opposite corner. A single Image node supplies both overlays.
 
 Use **Preview** to inspect a local branch. For a publishable branch, add **Video Out**, select it and click **Use this output** or choose it in the bottom menu. All Video Out nodes share one virtual camera. Only the selected path can publish.
 
+## Framing and color
+
+Drag **Crop & Zoom** or **Color Correction** from **Transforms** onto a blue video wire. Place them before Overlay to keep the watermark and text at their original size and color.
+
+- **Crop & Zoom** keeps the frame at 16∶9. Zoom from 1× to 4× and drag the preview to reframe. Use **Horizontal** and **Vertical** for small adjustments. **Center** keeps the zoom level. **Reset** restores the full frame.
+- **Color Correction** adjusts brightness, contrast, saturation and warmth. Drag Warmth left for a cooler image or right for a warmer one. Set Saturation to zero for black and white.
+- Turn off **Enabled** to compare the result with the input. You can change the sliders while publishing or recording.
+
+## Recordings and snapshots
+
+**Record to File** and **Snapshot** are under **Destinations**. Drop either one on a blue wire to branch off the video at that point. You can also right-click the wire and choose **Branch to** followed by the tool name. The original connection stays in place.
+
+![The camera feeds Crop & Zoom and Color Correction. A clean branch goes to Record to File. The other adds a logo and feeds Video Out and Snapshot.](docs/images/lenslayer-video-tools.png)
+
+To save a clean recording while showing a watermark in Zoom, start with **Camera → Overlay → Video Out**.
+
+1. Drop **Record to File** on the wire **before Overlay**. Choose a folder in its inspector, start the camera, then click **Start recording**. You can record one branch at a time. Each take creates a timestamped, video-only H.264 MP4 at 1280 × 720 and up to 30 fps.
+2. Drop **Snapshot** on the wire **after Overlay**. Select **Take snapshot** to save a full-resolution PNG with the watermark. With the camera off, this saves the sample scene. You can choose a separate folder for each destination.
+3. Publish **Video Out** to Zoom whenever you're ready. Publishing and recording operate independently. You can also record the watermarked version by placing Record to File after Overlay.
+4. Click **Stop recording** in the inspector, status bar or menu bar. Use **Show last file in Finder** in the inspector to find the result.
+
+Connecting a destination never starts recording. Closing the editor keeps the recording going. Rewiring its input path, switching workflows, stopping the camera or quitting finishes the current take. If folder access expires, click **Change…** to select the folder again. Saved files stay in the chosen folders when you delete a workflow.
+
 ## Publish to a calling app
 
-1. Open the [full app](README.md#install-lenslayer-110) from `/Applications`. If you upgraded, update the camera extension too. Open **Setup → Install or update camera**. Follow the macOS prompt and approve LensLayer. On systems with [Login Items & Extensions](https://support.apple.com/guide/mac-help/mtusr003/mac), look under **System Settings → General → Login Items & Extensions → Camera Extensions**. The prompt can vary by macOS version.
+1. Open the [full app](README.md#install-lenslayer-120) from `/Applications`. If you upgraded, update the camera extension too. Open **Setup → Install or update camera**. Follow the macOS prompt and approve LensLayer. On systems with [Login Items & Extensions](https://support.apple.com/guide/mac-help/mtusr003/mac), look under **System Settings → General → Login Items & Extensions → Camera Extensions**. The prompt can vary by macOS version.
 2. Select **Camera**, choose a built-in or connected webcam and click **Start camera**. Allow camera access if asked. Stop the camera before switching devices.
 3. Check the selected Video Out. Click **Publish video** and choose **LensLayer Virtual Camera** as the camera in Zoom. Set your microphone separately. A publishing indicator means LensLayer is writing frames. Verify the result with another participant.
 4. **Stop publishing** keeps the local preview. **Stop camera** returns to the landscape. The sample scene cannot be published. **Setup → Remove camera** requests deactivation of the extension.
@@ -127,22 +172,24 @@ Use **Preview** to inspect a local branch. For a publishable branch, add **Video
 
 ## Menu bar controls
 
-**Closing the editor keeps your session running.** Click the red close button or press **⌘W** in the editor. Any active camera, published video, countdowns and data feeds continue. In 1.0.0, minimize the editor instead.
+**Closing the editor keeps your session running.** Click the red close button or press **⌘W** in the editor. Any active camera, published video, recording, countdowns and data feeds continue. In 1.0.0, minimize the editor instead.
 
-Click the stacked layers icon in the macOS menu bar to check the camera status. The icon fills in while publishing.
+Click the stacked layers icon in the macOS menu bar to check the camera status. The icon fills in while publishing and changes to a record symbol during a recording.
 
 | Action | Result |
 | --- | --- |
 | **Show LensLayer** | Bring back the editor with the same workflow and session. |
+| **Start Recording** or **Stop Recording** | Control a Record to File destination in the active workflow. |
+| **Take Snapshot** | Save the frame from a Snapshot destination. |
 | **Stop Publishing** | Stop the virtual camera feed and keep the physical camera on for local use. |
-| **Stop Camera** | End capture and publishing. Timers and data feeds continue. |
+| **Stop Camera** | End capture, recording and publishing. Timers and data feeds continue. |
 | **Quit LensLayer** | Save changes, stop capture, publishing and data feeds, and exit. |
 
 The stop commands appear while their respective functions are active. Reopening the editor never starts capture or publishing. After quitting and relaunching, use **Start camera** and **Publish video** again.
 
 ## Privacy and local storage
 
-Workflows autosave in the app container. They include local file bookmarks, URLs, static JSON and settings. Keep passwords and API keys out of URLs and samples. Data previews can appear in the editor during screen sharing. Only the graphics connected to the published video path appear in the virtual camera.
+Workflows autosave in the app container. They include local file and output folder bookmarks, URLs, static JSON and settings. LensLayer requests read and write access to user-selected locations for saving MP4 and PNG files. Keep passwords and API keys out of URLs and samples. Data previews can appear in the editor during screen sharing. Only the graphics connected to the published video path appear in the virtual camera.
 
 Imported artwork is copied locally. Deleting a node leaves its stored image in place. Deleting a workflow cannot be undone. Quit the app before [backing up the library](DEVELOPMENT.md#workflow-compatibility-and-recovery).
 

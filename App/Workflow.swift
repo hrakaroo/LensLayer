@@ -14,14 +14,19 @@ struct Socket: Equatable {
 
 enum NodeKind: String, Codable, CaseIterable, Identifiable {
     case camera, image, countdown, preview, output, http, file, sample, extract, text, overlay, mirror, flipVertical
+    case backgroundBlur, replaceBackground, cropZoom, colorCorrection, record, snapshot
     // Palette shortcut and legacy decoding only. A live graph never contains this node.
     case watermark
     var id: Self { self }
     var title: String {
         switch self {
+        case .cropZoom: return "Crop & Zoom"
+        case .colorCorrection: return "Color Correction"
+        case .record: return "Record to File"
+        case .snapshot: return "Snapshot"
         case .camera: return "Camera"
         case .countdown: return "Countdown"
-        case .image: return "Image Source"
+        case .image: return "Image"
         case .watermark: return "Watermark"
         case .preview: return "Preview"
         case .output: return "Video Out"
@@ -33,11 +38,24 @@ enum NodeKind: String, Codable, CaseIterable, Identifiable {
         case .overlay: return "Overlay"
         case .mirror: return "Mirror"
         case .flipVertical: return "Flip Vertical"
+        case .backgroundBlur: return "Blur"
+        case .replaceBackground: return "Wallpaper"
+        }
+    }
+    // Also keep the old defaults searchable in the toolbox.
+    var previousTitle: String? {
+        switch self {
+        case .image: return "Image Source"
+        case .backgroundBlur: return "Background Blur"
+        case .replaceBackground: return "Replace Background"
+        default: return nil
         }
     }
     var inputType: Signal? {
         switch self {
-        case .watermark, .overlay, .mirror, .flipVertical, .preview, .output: return .video
+        case .watermark, .overlay, .mirror, .flipVertical, .preview, .output, .backgroundBlur, .replaceBackground,
+            .cropZoom, .colorCorrection, .record, .snapshot:
+            return .video
         case .extract: return .json
         case .text: return .value
         default: return nil
@@ -45,7 +63,8 @@ enum NodeKind: String, Codable, CaseIterable, Identifiable {
     }
     var outputType: Signal? {
         switch self {
-        case .camera, .overlay, .mirror, .flipVertical: return .video
+        case .camera, .overlay, .mirror, .flipVertical, .backgroundBlur, .replaceBackground, .cropZoom, .colorCorrection:
+            return .video
         case .http, .file, .sample: return .json
         case .extract: return .value
         case .image, .text, .countdown: return .image
@@ -55,9 +74,15 @@ enum NodeKind: String, Codable, CaseIterable, Identifiable {
     var hasInput: Bool { inputType != nil }
     var hasOutput: Bool { outputType != nil }
     var isTransform: Bool { self == .mirror || self == .flipVertical }
+    var isAdjustment: Bool { self == .cropZoom || self == .colorCorrection }
+    var isFileOutput: Bool { self == .record || self == .snapshot }
+    var introducedIn12: Bool { isBackground || isAdjustment || isFileOutput }
+    var isBackground: Bool { self == .backgroundBlur || self == .replaceBackground }
+    var hasImageInput: Bool { self == .overlay || self == .replaceBackground }
     func canInsert(on signal: Signal?) -> Bool {
         if isTransform { return signal == .video || signal == .image }
-        return signal == .video && (self == .watermark || self == .overlay || self == .countdown)
+        return signal == .video
+            && (isAdjustment || isFileOutput || isBackground || self == .watermark || self == .overlay || self == .countdown)
     }
     var polling: Bool { self == .http || self == .file }
 }
@@ -79,11 +104,34 @@ struct Node: Identifiable, Codable, Equatable {
     var mark = Mark()
     var asset: UUID?
     var imageName: String?
+    var folder: OutputFolder?
+    var crop: CropSettings?
+    var framing: CropSettings {
+        get { crop ?? CropSettings() }
+        set { crop = newValue }
+    }
+    var color: ColorSettings?
+    var correction: ColorSettings {
+        get { color ?? ColorSettings() }
+        set { color = newValue }
+    }
+    var background: BackgroundSettings?
+    var effect: BackgroundSettings {
+        get { background ?? BackgroundSettings() }
+        set { background = newValue }
+    }
 
     // Defaults keep existing workflows readable. A transform has one pair of matching ports.
     var transform: TransformSettings?
     var transformsImage: Bool { kind.isTransform && transform?.image == true }
-    var enabled: Bool { transform?.enabled ?? true }
+    var enabled: Bool {
+        switch kind {
+        case .cropZoom: return framing.enabled
+        case .colorCorrection: return correction.enabled
+        case .backgroundBlur, .replaceBackground: return effect.enabled
+        default: return transform?.enabled ?? true
+        }
+    }
     var inputType: Signal? { transformsImage ? .image : kind.inputType }
     var outputType: Signal? { transformsImage ? .image : kind.outputType }
     var video: Bool { kind == .camera || inputType == .video }
@@ -102,6 +150,46 @@ struct Node: Identifiable, Codable, Equatable {
 struct TransformSettings: Codable, Equatable {
     var image = false
     var enabled = true
+}
+
+struct CropSettings: Codable, Equatable {
+    var enabled = true
+    var zoom = 1.0
+    var x = 0.5
+    var y = 0.5
+    var valid: Bool { (1...4).contains(zoom) && (0...1).contains(x) && (0...1).contains(y) }
+}
+
+struct ColorSettings: Codable, Equatable {
+    var enabled = true
+    var brightness = 0.0
+    var contrast = 1.0
+    var saturation = 1.0
+    var warmth = 0.0
+    var valid: Bool {
+        (-0.5...0.5).contains(brightness) && (0...2).contains(contrast)
+            && (0...2).contains(saturation) && (-1...1).contains(warmth)
+    }
+}
+
+struct OutputFolder: Codable, Equatable {
+    let name: String
+    let bookmark: Data
+}
+
+struct BackgroundSettings: Codable, Equatable {
+    enum Quality: String, Codable, CaseIterable { case fast, balanced, accurate }
+    var enabled = true
+    var blur = 18.0
+    var edge = 0.0
+    var feather = 2.0
+    var smoothing = 0.2
+    var quality = Quality.balanced
+
+    var valid: Bool {
+        (0...40).contains(blur) && (-12...12).contains(edge)
+            && (0...12).contains(feather) && (0...1).contains(smoothing)
+    }
 }
 
 enum GraphError: String, LocalizedError {
@@ -189,7 +277,7 @@ struct Workflow: Codable, Identifiable, Equatable {
 
     func signal(at socket: Socket) -> Signal? {
         guard let n = node(socket.node) else { return nil }
-        if socket.secondary { return n.kind == .overlay ? .image : nil }
+        if socket.secondary { return n.kind.hasImageInput ? .image : nil }
         return n.inputType
     }
 
@@ -207,8 +295,9 @@ struct Workflow: Codable, Identifiable, Equatable {
     }
 
     // Rewiring an on-air graphic is a routing change. Refreshing its pixels is a live edit.
-    var publishingRoute: [UUID]? {
-        path(to: program)?.flatMap { id in [id] + imagePath(to: node(id)?.imageInput) }
+    var publishingRoute: [UUID]? { route(to: program) }
+    func route(to destination: UUID?) -> [UUID]? {
+        path(to: destination)?.flatMap { id in [id] + imagePath(to: node(id)?.imageInput) }
     }
 
     func checkLink(_ source: UUID, to target: UUID, secondary: Bool = false) throws {
@@ -248,6 +337,21 @@ struct Workflow: Codable, Identifiable, Equatable {
         source.asset = asset
         nodes[index].imageInput = source.id
         nodes.append(source)
+    }
+
+    fileprivate mutating func upgradeDefaultTitles() {
+        for index in nodes.indices {
+            let node = nodes[index]
+            guard let old = node.kind.previousTitle, node.name.hasPrefix(old) else { continue }
+            let suffix = node.name.dropFirst(old.count)
+            if !suffix.isEmpty {
+                // Only nextTitle's exact numbered form counts as a default.
+                guard let number = Int(suffix.dropFirst()), (2...Self.capacity).contains(number),
+                    suffix == " \(number)" else { continue }
+            }
+            let title = node.kind.title + suffix
+            nodes[index].name = nodes.contains { $0.title == title } ? nextTitle(node.kind) : title
+        }
     }
 
     fileprivate mutating func upgradeWatermarks() throws {
@@ -296,6 +400,10 @@ struct Workflow: Codable, Identifiable, Equatable {
         }
         if let other {
             new.transform = other.transform
+            new.background = other.background
+            new.crop = other.crop
+            new.color = other.color
+            new.folder = other.folder
             new.settings = other.settings
             new.countdown = other.countdown
             new.imageInput = other.imageInput
@@ -310,7 +418,11 @@ struct Workflow: Codable, Identifiable, Equatable {
             guard kind.canInsert(on: type), let idx = nodes.firstIndex(where: { $0.id == edge.node })
             else { throw GraphError.port }
             new.transform?.image = type == .image
-            if edge.secondary {
+            if kind.isFileOutput {
+                // Tap the source of the wire without changing the original route.
+                guard let source = nodes[idx].input else { throw GraphError.port }
+                new.input = source
+            } else if edge.secondary {
                 new.input = nodes[idx].imageInput
                 nodes[idx].imageInput = new.id
             } else {
@@ -336,14 +448,20 @@ struct Workflow: Codable, Identifiable, Equatable {
         let source = current?.kind.hasOutput == true ? current?.id : current?.input
         let type = node(source)?.outputType
         var edge: Socket?
-        if kind.isTransform, type == .image, let source {
+        // Keep graphics sharp by default. A wire drop still chooses an exact edge.
+        if kind.isBackground || (kind.isAdjustment && current?.kind.hasOutput != true),
+            let route = path(to: selected) ?? path(to: program),
+            let overlay = route.first(where: { node($0)?.kind == .overlay })
+        {
+            edge = Socket(node: overlay)
+        } else if kind.isTransform, type == .image, let source {
             // In a fork, prefer the branch feeding the selected output.
             let targets = receivers(of: source)
             let route = Set(publishingRoute ?? [])
             if let target = targets.first(where: { route.contains($0.id) }) ?? targets.first {
-                edge = Socket(node: target.id, secondary: target.kind == .overlay)
+                edge = Socket(node: target.id, secondary: target.kind.hasImageInput)
             }
-        } else if kind.canInsert(on: .video) {
+        } else if !kind.isFileOutput, kind.canInsert(on: .video) {
             if let current, !current.kind.hasOutput {
                 edge = Socket(node: current.id)
             } else if type == .video {
@@ -353,7 +471,8 @@ struct Workflow: Codable, Identifiable, Equatable {
                     ?? nodes.first(where: { $0.input == source && $0.inputType == .video })?.id
                 if let next { edge = Socket(node: next) }
             } else if let program,
-                (kind.isTransform && current == nil) || type == .image || kind == .watermark || kind == .countdown
+                ((kind.isTransform || kind.isAdjustment) && current == nil) || type == .image
+                || kind == .watermark || kind == .countdown || kind.isBackground
             {
                 edge = Socket(node: program)
             }
@@ -364,8 +483,10 @@ struct Workflow: Codable, Identifiable, Equatable {
             try link(source, to: new)
         } else if kind == .overlay, type == .image, let source {
             try link(source, to: new, secondary: true)
-        } else if kind == .image, let current, current.kind == .overlay, current.imageInput == nil {
+        } else if kind == .image, let current, current.kind.hasImageInput, current.imageInput == nil {
             try link(new, to: current.id, secondary: true)
+        } else if kind.isFileOutput, current == nil, let parent = node(program)?.input {
+            try link(parent, to: new)
         } else if kind.hasInput, edge == nil, let source, kind.inputType == type {
             try link(source, to: new)
         }
@@ -404,9 +525,9 @@ struct Workflow: Codable, Identifiable, Equatable {
         for root in roots where !root.video {
             _ = place(root.id, root.kind == .text ? 2 : (root.kind == .extract ? 1 : 0))
         }
-        // Leave a full column between the last graphic and its overlay, even for chains of flips.
+        // Leave a full column between the last graphic and its consumer, even for chains of flips.
         var shift: CGFloat = 0
-        for overlay in nodes where overlay.kind == .overlay {
+        for overlay in nodes where overlay.kind.hasImageInput {
             if let image = node(overlay.imageInput), !standaloneImages.contains(image.id) {
                 shift = max(shift, image.position.x + 244 - overlay.position.x)
             }
@@ -429,8 +550,12 @@ struct Workflow: Codable, Identifiable, Equatable {
             (outputs.isEmpty && program == nil) || node(program)?.kind == .output
         else { throw GraphError.damaged }
         for n in nodes {
-            guard n.kind != .watermark, n.kind == .image || n.asset == nil,
+            guard n.kind != .watermark, n.kind == .image || n.kind == .replaceBackground || n.asset == nil,
+                n.kind.isBackground ? n.effect.valid : n.background == nil,
                 n.kind.isTransform || n.transform == nil,
+                n.kind == .cropZoom ? n.framing.valid : n.crop == nil,
+                n.kind == .colorCorrection ? n.correction.valid : n.color == nil,
+                n.kind.isFileOutput || n.folder == nil,
                 n.kind == .countdown ? n.preset.valid : n.countdown == nil
             else { throw GraphError.damaged }
             if let input = n.input { try checkLink(input, to: n.id) }
@@ -447,6 +572,8 @@ struct Workflow: Codable, Identifiable, Equatable {
 
 struct Library: Codable, Equatable {
     var version = 2
+    // Older libraries omit this field. A later manual rename to an old title must survive a reload.
+    fileprivate var usesShortTitles: Bool? = true
     var workflows: [Workflow]
     var current: UUID
     init(_ workflow: Workflow) {
@@ -495,7 +622,7 @@ struct WorkflowStore {
                 let backup = directory.appendingPathComponent("Workflows-before-0.5.json")
                 if !FileManager.default.fileExists(atPath: backup.path),
                     !library.workflows.contains(where: { workflow in
-                        workflow.nodes.contains { $0.kind.isTransform || $0.kind == .countdown }
+                        workflow.nodes.contains { $0.kind.isTransform || $0.kind == .countdown || $0.kind.introducedIn12 }
                     })
                 {
                     try data.write(to: backup, options: .atomic)
@@ -503,9 +630,19 @@ struct WorkflowStore {
             }
             let backup = directory.appendingPathComponent("Workflows-before-0.7.json")
             if !FileManager.default.fileExists(atPath: backup.path),
-                !library.workflows.contains(where: { $0.nodes.contains { $0.kind == .countdown } })
+                !library.workflows.contains(where: { $0.nodes.contains { $0.kind == .countdown || $0.kind.introducedIn12 } })
             {
                 try Data(contentsOf: file).write(to: backup, options: .atomic)
+            }
+            let previous = directory.appendingPathComponent("Workflows-before-1.2.0.json")
+            if !FileManager.default.fileExists(atPath: previous.path),
+                !library.workflows.contains(where: { $0.nodes.contains { $0.kind.introducedIn12 } })
+            {
+                try Data(contentsOf: file).write(to: previous, options: .atomic)
+            }
+            if library.usesShortTitles != true {
+                for index in library.workflows.indices { library.workflows[index].upgradeDefaultTitles() }
+                library.usesShortTitles = true
             }
             return library
         }

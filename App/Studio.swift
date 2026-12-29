@@ -21,6 +21,12 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     @Published var selected = ""
     @Published private(set) var running = false
     @Published private(set) var sending = false
+    @Published private(set) var recordingID: UUID?
+    @Published private(set) var finishingID: UUID?
+    @Published private(set) var snapshotID: UUID?
+    @Published private(set) var savedFiles = [UUID: URL]()
+    private(set) var startedRecording = Date()
+    private let fileWork = DispatchGroup()
     @Published private(set) var library: Library
     @Published var focus: UUID? { didSet { if oldValue != focus { refreshFocus() } } }
     @Published var expanded = false
@@ -40,6 +46,8 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     private let session = AVCaptureSession()
     private let renderer = Renderer()
     private var channel: FrameChannel?
+    private var movie: MovieWriter?
+    private var photo: (id: UUID, file: ExportFile, workflow: UUID, live: Bool)?
     private var previewID: UUID?
     private var lastPreview = 0.0
     private var lastFrame = 0.0
@@ -55,10 +63,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !future.isEmpty }
     var previewOnly: Bool { Bundle.main.bundleIdentifier == "com.jgerth.LensLayer.Preview" }
-    var routeReady: Bool {
-        guard let path = graph.path(to: graph.program) else { return false }
-        return !path.compactMap(graph.node).contains(where: images.blocks)
-    }
+    var routeReady: Bool { ready(graph.program) }
 
     init(store: WorkflowStore = WorkflowStore(directory: URL.applicationSupportDirectory.appending(path: "LensLayer")))
     {
@@ -113,9 +118,10 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         future = []
         lastEdit = nil
         assets = [:]
+        savedFiles = [:]
         for asset in Set(graph.nodes.compactMap(\.asset)) {
             assets[asset] = load(store.url(asset))
-            if assets[asset] == nil { issue = "An image is missing. Select its Image Source and choose it again." }
+            if assets[asset] == nil { issue = "An image is missing. Select its source or background and choose it again." }
         }
         selected = graph.cameraID ?? ""
         discover()
@@ -181,6 +187,13 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         apply(next, render: render)
     }
     private func apply(_ next: Workflow, render: Bool = true) {
+        if let id = snapshotID, next.route(to: id) != graph.route(to: id) {
+            queue.sync { finishSnapshot(nil) }
+        }
+        if let id = recordingID, next.route(to: id) != graph.route(to: id) {
+            stopRecording()
+            issue = "Recording stopped because its route changed."
+        }
         if sending && next.publishingRoute != graph.publishingRoute {
             stopPublishing()
             issue = "Output route changed. Review the preview and publish again."
@@ -276,7 +289,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         fitRequest += 1
     }
     func chooseImage(for id: UUID) {
-        guard graph.node(id)?.kind == .image else { return }
+        guard let node = graph.node(id), node.kind == .image || node.kind == .replaceBackground else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -377,6 +390,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         configure()
     }
     private func stopCapture() {
+        stopRecording()
         generation += 1
         running = false
         sending = false
@@ -384,7 +398,9 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         queue.sync {
             channel?.clear()
             channel = nil
+            finishSnapshot(nil)
             if session.isRunning { session.stopRunning() }
+            renderer.resetSegmentation()
         }
         if let captureActivity {
             ProcessInfo.processInfo.endActivity(captureActivity)
@@ -397,6 +413,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         if !running { generation += 1 }
         queue.async {
             self.editorOpen = false
+            if self.channel == nil && self.movie == nil { self.renderer.resetSegmentation() }
             // Release cached images after any preview already in flight has finished.
             DispatchQueue.main.async { self.monitor.frames = [:] }
         }
@@ -418,6 +435,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         queue.sync {
             channel?.clear()
             channel = nil
+            if !editorOpen && movie == nil { renderer.resetSegmentation() }
         }
         sending = false
     }
@@ -433,6 +451,120 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             issue = ""
             sending = true
         } catch { issue = "Shared camera unavailable. Check app group signing." }
+    }
+
+    // The main thread owns controls and bookmarks. Only the capture queue touches movie and photo.
+    func chooseFolder(for id: UUID) {
+        guard graph.node(id)?.kind.isFileOutput == true, recordingID != id else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose Folder"
+        panel.message = "Choose where LensLayer saves this output."
+        NSApp.activate()
+        guard panel.runModal() == .OK, let directory = panel.url else { return }
+        do {
+            let folder = try OutputFolder(directory: directory)
+            change(id, render: false) { $0.folder = folder }
+        } catch { issue = error.localizedDescription }
+    }
+
+    func ready(_ id: UUID?) -> Bool {
+        guard let path = graph.path(to: id) else { return false }
+        return !path.compactMap(graph.node).contains(where: images.blocks)
+    }
+
+    func canCapture(_ node: Node) -> Bool {
+        guard ready(node.id) else { return false }
+        if node.kind == .record { return running && recordingID == nil && finishingID == nil }
+        return node.kind == .snapshot && snapshotID == nil
+    }
+
+    func captureFile(_ id: UUID) {
+        guard let node = graph.node(id), canCapture(node) else { return }
+        if node.folder == nil { chooseFolder(for: id) }
+        guard let folder = graph.node(id)?.folder, canCapture(node) else { return }
+        let video = node.kind == .record
+        do {
+            let file = try ExportFile(directory: folder.resolve(), movie: video)
+            issue = ""
+            if video {
+                let writer = try MovieWriter(nodeID: id, file: file) { [weak self] in
+                    DispatchQueue.main.async { self?.recordingFailed(id) }
+                }
+                startedRecording = Date()
+                recordingID = id
+                queue.sync { movie = writer }
+            } else {
+                snapshotID = id
+                fileWork.enter()
+                queue.async { [live = running, workflow = graph.id] in
+                    self.photo = (id, file, workflow, live)
+                    if !live { self.display(CIImage(cgImage: Samples.scene), live: false) }
+                }
+            }
+        } catch {
+            issue = "Could not start file output. " + error.localizedDescription
+        }
+    }
+
+    private func recordingFailed(_ id: UUID) {
+        guard recordingID == id else { return }
+        stopRecording()
+        issue = "Recording stopped because the video or file became unavailable."
+    }
+
+    func stopRecording() {
+        guard let id = recordingID else { return }
+        let writer = queue.sync {
+            defer { movie = nil }
+            return movie
+        }
+        recordingID = nil
+        guard let writer else { return }
+        finishingID = id
+        let workflow = graph.id
+        fileWork.enter()
+        writer.finish { [weak self, fileWork] result in
+            DispatchQueue.main.async {
+                self?.finishingID = nil
+                self?.fileCompleted(result, id: id, workflow: workflow)
+            }
+            fileWork.leave()
+        }
+    }
+
+    private func fileCompleted(_ result: Result<URL, Error>, id: UUID, workflow: UUID) {
+        switch result {
+        case .success(let url):
+            if graph.id == workflow, graph.node(id) != nil { savedFiles[id] = url }
+        case .failure(let error):
+            issue = "Could not save file. " + error.localizedDescription
+        }
+    }
+
+    // Consume one full-resolution frame, even with the window closed or preview throttled.
+    private func finishSnapshot(_ frame: CVPixelBuffer?) {
+        guard let request = photo else { return }
+        photo = nil
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, fileWork] in
+            let result = Result { () throws -> URL in
+                guard let frame else { throw FileOutputError("No snapshot frame available.") }
+                try request.file.writePNG(frame)
+                return request.file.url
+            }
+            DispatchQueue.main.async {
+                self?.snapshotID = nil
+                self?.fileCompleted(result, id: request.id, workflow: request.workflow)
+            }
+            fileWork.leave()
+        }
+    }
+
+    func finishBeforeQuitting(_ completion: @escaping () -> Void) {
+        shutdown()
+        fileWork.notify(queue: .main, execute: completion)
     }
 
     private func refreshFocus() {
@@ -470,14 +602,26 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     ) {
         guard session.isRunning, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrame = CACurrentMediaTime()
-        display(CIImage(cvPixelBuffer: buffer), live: true)
+        let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        display(CIImage(cvPixelBuffer: buffer), live: true, time: time.isFinite ? time : lastFrame)
     }
-    private func display(_ input: CIImage, live: Bool) {
+    private func display(_ input: CIImage, live: Bool, time: Double = 0) {
         let now = CACurrentMediaTime()
         let preview = editorOpen
             && (!live || (now - lastPreview >= 1.0 / 15.5 && previewSlot.wait(timeout: .now()) == .success))
-        guard preview || channel != nil else { return }
-        let frames = renderer.render(input, all: preview)
+        let snapshot = photo?.live == live ? photo?.id : nil
+        guard preview || channel != nil || snapshot != nil || (live && movie != nil) else { return }
+        let frames = renderer.render(
+            input, all: preview, live: live, publishing: channel != nil,
+            recording: live ? movie?.nodeID : nil, snapshot: snapshot)
+        if let snapshot { finishSnapshot(frames[snapshot]) }
+        if live, let movie {
+            if let buffer = frames[movie.nodeID] {
+                movie.offer(buffer, at: time)
+            } else {
+                DispatchQueue.main.async { self.recordingFailed(movie.nodeID) }
+            }
+        }
         if live, let pipe = channel {
             // A failed render must never substitute the raw camera.
             let delivered = renderer.plan.program.flatMap { frames[$0] }.map(pipe.write) ?? false

@@ -186,6 +186,55 @@ fails(.port) { try dangling.validate() }
 let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: root) }
+func testNodeTitles() throws {
+    for kind in NodeKind.allCases where kind != .watermark {
+        var blank = Workflow(name: "Names")
+        let first = try blank.add(kind, at: .zero)
+        precondition(blank.node(first)?.title == kind.title)
+        if kind != .camera {
+            let second = try blank.quickAdd(kind, selected: nil)
+            precondition(blank.node(second)?.name == "\(kind.title) 2")
+        }
+    }
+    var pair = Workflow(name: "Shortcut")
+    _ = try pair.add(.watermark, at: .zero)
+    precondition(pair.nodes.map(\.title) == ["Overlay", "Image"])
+
+    // Recreate a library saved before the toolbox and canvas shared their titles.
+    let store = WorkflowStore(directory: root.appendingPathComponent("titles"))
+    let old: [(NodeKind, String)] = [
+        (.image, "Image Source"), (.image, "Image Source 2"), (.backgroundBlur, "Background Blur"),
+        (.replaceBackground, "Replace Background"), (.replaceBackground, "Replace Background 3"),
+        (.image, "Image Source West"), (.image, "Company logo"), (.text, "Image Source"),
+    ]
+    let nodes = old.map { kind, title in
+        var node = Node(kind, at: .zero)
+        node.name = title
+        return node
+    }
+    var library = Library(Workflow(name: "Old", nodes: nodes))
+    var collision = Workflow.starter()
+    collision.nodes[1].name = "Image"
+    collision.nodes[3].name = "Image Source"
+    library.workflows.append(collision)
+    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(library)) as! [String: Any]
+    json.removeValue(forKey: "usesShortTitles")
+    try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: json).write(to: store.directory.appendingPathComponent("Workflows.json"))
+    var updated = try store.load(legacyStyle: nil)
+    precondition(updated.active.nodes.map(\.name) == [
+        "Image", "Image 2", "Blur", "Wallpaper", "Wallpaper 3", "Image Source West", "Company logo", "Image Source",
+    ])
+    precondition(updated.workflows[1].nodes.map(\.title) == ["Camera", "Image", "Video Out", "Image 2"])
+    precondition(updated.workflows[1].publishingRoute == collision.publishingRoute)
+    updated.active.nodes[0].name = "Image Source"
+    try store.save(updated)
+    let reopened = try store.load(legacyStyle: nil)
+    precondition(reopened == updated)
+}
+try testNodeTitles()
+print("PASS • toolbox defaults, numbered nodes, Watermark, legacy titles and custom names")
+
 let store = WorkflowStore(directory: root)
 let logo = NSBitmapImageRep(cgImage: square).representation(using: .png, properties: [:])!
 try logo.write(to: root.appendingPathComponent("Logo.png"))
@@ -699,3 +748,6 @@ func testBackgroundSession(workflow: Workflow, quote: URL) throws {
     print("PASS • closing, background feeds and timers, reopening and quitting without an editor")
 }
 try testBackgroundSession(workflow: savedTicker.workflows.last!, quote: jsonFile)
+
+try testBackgroundEffects()
+try testVideoTools()

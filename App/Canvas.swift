@@ -16,6 +16,10 @@ extension Signal {
 extension NodeKind {
     var symbol: String {
         switch self {
+        case .cropZoom: return "crop"
+        case .colorCorrection: return "slider.horizontal.3"
+        case .record: return "record.circle"
+        case .snapshot: return "camera"
         case .http: return "network"
         case .file: return "doc.text"
         case .sample: return "curlybraces"
@@ -26,6 +30,8 @@ extension NodeKind {
         case .camera: return "video.fill"
         case .mirror: return "arrow.left.and.right"
         case .flipVertical: return "arrow.up.and.down"
+        case .backgroundBlur: return "person.crop.rectangle"
+        case .replaceBackground: return "person.crop.rectangle.stack"
         case .image: return "photo"
         case .watermark: return "photo.on.rectangle.angled"
         case .preview: return "eye"
@@ -37,7 +43,10 @@ extension NodeKind {
         case .file, .http, .sample: return Signal.json.color
         case .extract: return Signal.value.color
         case .image, .text, .countdown, .overlay, .watermark: return Signal.image.color
-        case .mirror, .flipVertical: return NSColor(rgb: 0x69d9eb)
+        case .record: return NSColor(rgb: 0xff807f)
+        case .snapshot: return NSColor(rgb: 0x61e2c3)
+        case .mirror, .flipVertical, .cropZoom, .colorCorrection: return NSColor(rgb: 0x69d9eb)
+        case .backgroundBlur, .replaceBackground: return NSColor(rgb: 0xffbd82)
         case .camera: return NSColor(rgb: 0x77b5ff)
         case .preview: return NSColor(rgb: 0xffbe76)
         case .output: return NSColor(rgb: 0x61e2c3)
@@ -349,8 +358,24 @@ final class GraphView: NSView {
         case .extract: info = n.options.path
         case .text: info = "Text image"
         case .countdown: info = studio.countdowns[n.id]?.phase.rawValue ?? "Ready"
+        case .cropZoom:
+            info = n.enabled ? String(format: "%.2f× zoom", n.framing.zoom) : "Bypassed"
+        case .colorCorrection:
+            info = !n.enabled ? "Bypassed" : (n.correction == ColorSettings() ? "Neutral" : "Adjusted")
+        case .record:
+            if studio.recordingID == n.id { info = "Recording · MP4" }
+            else if studio.finishingID == n.id { info = "Finishing…" }
+            else { info = n.folder == nil ? "Choose folder" : "MP4 · Video only" }
+        case .snapshot:
+            info = studio.snapshotID == n.id ? "Saving…" : (n.folder == nil ? "Choose folder" : "PNG · 1280 × 720")
         case .mirror: info = n.enabled ? "Left ↔ Right" : "Bypassed"
         case .flipVertical: info = n.enabled ? "Top ↕ Bottom" : "Bypassed"
+        case .backgroundBlur:
+            info = n.needsSegmentation ? "Blur · \(Int(n.effect.blur)) px" : "Bypassed"
+        case .replaceBackground:
+            if !n.enabled { info = "Bypassed" }
+            else if studio.images.blocks(n) { info = "Missing image" }
+            else { info = studio.graph.node(n.imageInput)?.title ?? n.imageName ?? "Built-in landscape" }
         case .overlay:
             if !n.mark.visible || n.mark.opacity == 0 {
                 info = "Bypassed"
@@ -374,7 +399,7 @@ final class GraphView: NSView {
             connected || !n.video ? info : "No signal", at: CGPoint(x: p.x + 27, y: p.y + 142),
             width: 145, font: .systemFont(ofSize: 11, weight: .medium), color: muted)
         for (out, second) in [(false, false), (true, false), (false, true)] {
-            if second && n.kind != .overlay { continue }
+            if second && !n.kind.hasImageInput { continue }
             guard let signal = second ? Signal.image : (out ? n.outputType : n.inputType) else {
                 continue
             }
@@ -456,7 +481,7 @@ final class GraphView: NSView {
             if let socket = hitPort(p, output: !output) {
                 dest = socket
             } else if let n = hitNode(p) {
-                let image = output && n.kind == .overlay && studio.graph.node(id.node)?.outputType == .image
+                let image = output && n.kind.hasImageInput && studio.graph.node(id.node)?.outputType == .image
                 dest = Socket(node: n.id, secondary: image)
             } else {
                 return
@@ -516,14 +541,16 @@ final class GraphView: NSView {
             menuID = edge.node
             menuSecondary = edge.secondary
             let signal = studio.graph.signal(at: edge)
-            if signal == .video || signal == .image {
-                item("Insert mirror", #selector(insertMirror))
-                item("Insert vertical flip", #selector(insertFlip))
-            }
-            if signal == .video {
-                item("Insert overlay", #selector(insertOverlay))
-                item("Insert countdown", #selector(insertCountdown))
-                item("Insert watermark", #selector(insertWatermark))
+            let tools: [NodeKind] = [
+                .mirror, .flipVertical, .cropZoom, .colorCorrection, .backgroundBlur, .replaceBackground,
+                .overlay, .countdown, .watermark, .record, .snapshot,
+            ]
+            for kind in tools where kind.canInsert(on: signal) {
+                let verb = kind.isFileOutput ? "Branch to" : "Insert"
+                let entry = menu.addItem(
+                    withTitle: "\(verb) \(kind.title)", action: #selector(insertTool(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = kind
             }
             item("Disconnect", #selector(unlink))
         } else {
@@ -544,14 +571,10 @@ final class GraphView: NSView {
     @objc private func unlink() { if let id = menuID { studio.link(nil, to: id, secondary: menuSecondary) } }
     @objc private func unlinkImage() { if let id = menuID { studio.link(nil, to: id, secondary: true) } }
     @objc private func deleteNode() { if let id = menuID { studio.remove(id) } }
-    private func insert(_ kind: NodeKind) {
-        if let id = menuID { studio.add(kind, at: .zero, into: Socket(node: id, secondary: menuSecondary)) }
+    @objc private func insertTool(_ sender: NSMenuItem) {
+        guard let id = menuID, let kind = sender.representedObject as? NodeKind else { return }
+        studio.add(kind, at: .zero, into: Socket(node: id, secondary: menuSecondary))
     }
-    @objc private func insertMirror() { insert(.mirror) }
-    @objc private func insertFlip() { insert(.flipVertical) }
-    @objc private func insertOverlay() { insert(.overlay) }
-    @objc private func insertCountdown() { insert(.countdown) }
-    @objc private func insertWatermark() { insert(.watermark) }
     func dragTool(_ kind: NodeKind, at location: CGPoint, finish: Bool) {
         let p = convert(location, from: nil)
         defer { needsDisplay = true }
