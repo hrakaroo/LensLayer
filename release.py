@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION, BUILD = "1.0.0", "8"
+VERSION, BUILD = "1.1.0", "9"
 NAME = f"LensLayer-{VERSION}"
 OUT = ROOT / ".build" / "release" / VERSION
 ARCHIVE = OUT / "LensLayer.xcarchive"

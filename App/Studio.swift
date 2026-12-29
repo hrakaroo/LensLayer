@@ -32,8 +32,11 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     private var assets: [UUID: CGImage] = [:]
     private var pendingSave: DispatchWorkItem?
     private var saveBlocked = false
-    private let store = WorkflowStore(directory: URL.applicationSupportDirectory.appending(path: "LensLayer"))
+    private let store: WorkflowStore
+    private var captureActivity: NSObjectProtocol?
     private let queue = DispatchQueue(label: "LensLayer.capture", qos: .userInitiated)
+    // Read and written on the capture queue. A closed editor needs no branch thumbnails.
+    private var editorOpen = false
     private let session = AVCaptureSession()
     private let renderer = Renderer()
     private var channel: FrameChannel?
@@ -57,7 +60,9 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         return !path.compactMap(graph.node).contains(where: images.blocks)
     }
 
-    override init() {
+    init(store: WorkflowStore = WorkflowStore(directory: URL.applicationSupportDirectory.appending(path: "LensLayer")))
+    {
+        self.store = store
         var loadError: Error?
         do {
             library = try store.load(legacyStyle: UserDefaults.standard.data(forKey: "style"))
@@ -315,6 +320,7 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
             ] as CFDictionary)
     }
     func start() {
+        guard !running else { return }
         issue = ""
         generation += 1
         let token = generation
@@ -326,6 +332,8 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
                     self.issue = "Allow camera access in System Settings → Privacy & Security → Camera."
                     return
                 }
+                self.captureActivity = ProcessInfo.processInfo.beginActivity(
+                    options: .userInitiatedAllowingIdleSystemSleep, reason: "Processing live camera video")
                 self.running = true
                 self.monitor.frames = [:]
                 self.queue.async { self.connect(device, token: token) }
@@ -365,27 +373,46 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
         }
     }
     func stop() {
+        stopCapture()
+        configure()
+    }
+    private func stopCapture() {
         generation += 1
         running = false
         sending = false
         monitor.frames = [:]
-        shutdown()
-        configure()
-    }
-    func closeEditor() {
-        stop()
-        countdowns.clear()
-        feeds.cancel()
-    }
-    func openEditor() { configure() }
-
-    func shutdown() {
         queue.sync {
             channel?.clear()
             channel = nil
             if session.isRunning { session.stopRunning() }
         }
+        if let captureActivity {
+            ProcessInfo.processInfo.endActivity(captureActivity)
+            self.captureActivity = nil
+        }
         save()
+    }
+    func closeEditor() {
+        // A pending permission request must not start a new capture after the editor closes.
+        if !running { generation += 1 }
+        queue.async {
+            self.editorOpen = false
+            // Release cached images after any preview already in flight has finished.
+            DispatchQueue.main.async { self.monitor.frames = [:] }
+        }
+        if pendingSave != nil { save() }
+    }
+    func openEditor() {
+        queue.async {
+            self.editorOpen = true
+            if !self.session.isRunning { self.display(CIImage(cgImage: Samples.scene), live: false) }
+        }
+    }
+    func shutdown() {
+        timer?.invalidate()
+        countdowns.clear()
+        feeds.cancel()
+        stopCapture()
     }
     func stopPublishing() {
         queue.sync {
@@ -447,7 +474,8 @@ final class Studio: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBu
     }
     private func display(_ input: CIImage, live: Bool) {
         let now = CACurrentMediaTime()
-        let preview = !live || (now - lastPreview >= 1.0 / 15.5 && previewSlot.wait(timeout: .now()) == .success)
+        let preview = editorOpen
+            && (!live || (now - lastPreview >= 1.0 / 15.5 && previewSlot.wait(timeout: .now()) == .success))
         guard preview || channel != nil else { return }
         let frames = renderer.render(input, all: preview)
         if live, let pipe = channel {

@@ -164,7 +164,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>8</string>
+				<string>9</string>
 				<key>DEVELOPMENT_TEAM</key>
 				<string>9TM4RK3AS3</string>
 				<key>ENABLE_APP_SANDBOX</key>
@@ -185,7 +185,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.jgerth.LensLayer.VirtualCameraExtension</string>
 				<key>PRODUCT_MODULE_NAME</key>
@@ -219,7 +219,7 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>8</string>
+				<string>9</string>
 				<key>DEVELOPMENT_TEAM</key>
 				<string>9TM4RK3AS3</string>
 				<key>ENABLE_APP_SANDBOX</key>
@@ -240,7 +240,7 @@
 				<key>MACOSX_DEPLOYMENT_TARGET</key>
 				<string>14.0</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.jgerth.LensLayer.VirtualCameraExtension</string>
 				<key>PRODUCT_MODULE_NAME</key>
@@ -734,7 +734,7 @@
 				<key>COMBINE_HIDPI_IMAGES</key>
 				<string>YES</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>8</string>
+				<string>9</string>
 				<key>DEVELOPMENT_TEAM</key>
 				<string>9TM4RK3AS3</string>
 				<key>ENABLE_APP_SANDBOX</key>
@@ -767,7 +767,7 @@
 					<string>@executable_path/../Frameworks</string>
 				</array>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.jgerth.LensLayer</string>
 				<key>PRODUCT_NAME</key>
@@ -799,7 +799,7 @@
 				<key>COMBINE_HIDPI_IMAGES</key>
 				<string>YES</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>8</string>
+				<string>9</string>
 				<key>DEVELOPMENT_TEAM</key>
 				<string>9TM4RK3AS3</string>
 				<key>ENABLE_APP_SANDBOX</key>
@@ -832,7 +832,7 @@
 					<string>@executable_path/../Frameworks</string>
 				</array>
 				<key>MARKETING_VERSION</key>
-				<string>1.0.0</string>
+				<string>1.1.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.jgerth.LensLayer</string>
 				<key>PRODUCT_NAME</key>

@@ -4,7 +4,7 @@
 
 ## Resume work
 
-The 1.0.0 source baseline builds both the host and extension as **1.0.0 (8)** using workflow schema **2**. See [release notes](docs/releases/v1.0.0.md) and [version history](CHANGELOG.md). Check the versions actually installed before upgrading. No sibling repository, running server or previous build directory is needed.
+The 1.1.0 source baseline builds both the host and extension as **1.1.0 (9)** using workflow schema **2**. See [release notes](docs/releases/v1.1.0.md) and [version history](CHANGELOG.md). Check the versions actually installed before upgrading. No sibling repository, running server or previous build directory is needed.
 
 1. From the repository root, check `git status -sb` and `git log -5 --oneline`. Compare the code with the last working version before touching signing or storage.
 2. On macOS, check `xcodebuild -version`, `xcrun swiftc --version` and `python3 --version`. Select a full Xcode installation that supports the `.icon` asset in `App/`. Both targets have a macOS 14 deployment target. The last local build used Xcode 27.3 and Swift 6.4.4 on Apple silicon. Earlier toolchains have not been verified.
@@ -64,16 +64,16 @@ python3 release.py prepare
 
 This uses the Git index. Review `git diff --cached` before preparing a new commit. Unstaged changes and untracked files block the build. From an existing tag, use a clean checkout. Each run needs a fresh version directory. Move a previous run aside first to preserve its archive and notarization record.
 
-The script extracts the exact source ZIP, runs `./test.sh`, archives the universal Release scheme and verifies both binaries, entitlements and license resources. It creates the following under `.build/release/1.0.0/`.
+The script extracts the exact source ZIP, runs `./test.sh`, archives the universal Release scheme and verifies both binaries, entitlements and license resources. It creates the following under `.build/release/1.1.0/`.
 
 | Path | Purpose |
 | --- | --- |
 | `LensLayer.xcarchive` | Private Xcode archive for distribution export. Keep it with its debug symbols. |
 | `local/` | Private build products, a development-signed app in a `LOCAL-ONLY.dmg`, and later the signed submission and Apple response. |
-| `release-notes.md` | Copy of the [release text](docs/releases/v1.0.0.md) to use on GitHub. |
+| `release-notes.md` | Copy of the [release text](docs/releases/v1.1.0.md) to use on GitHub. |
 | `dist/` | Source ZIP and SHA-256 checksums. The public disk image appears only after notarization passes. |
 
-Commit the verified tree and tag that commit `v1.0.0`. Packaging and notarization require the same tree, tag and source ZIP. A successful local build alone does not qualify the app for distribution.
+Commit the verified tree and tag that commit `v1.1.0`. Packaging and notarization require the same tree, tag and source ZIP. A successful local build alone does not qualify the app for distribution.
 
 ### Sign for direct distribution
 
@@ -93,7 +93,7 @@ Create a named Keychain profile once per build Mac. Enter credentials only in th
 ```sh
 xcrun notarytool store-credentials LensLayer
 python3 release.py notarize LensLayer
-cd .build/release/1.0.0/dist
+cd .build/release/1.1.0/dist
 shasum -a 256 -c SHA256SUMS
 ```
 
@@ -119,7 +119,7 @@ The app owns capture, editing and rendering. The extension consumes the latest c
 
 | Area | Files and behavior |
 | --- | --- |
-| Editor | `App/LensLayer.swift` owns the SwiftUI scene and toolbox. `App/Inspector.swift` and `App/FeedInspector.swift` handle node settings and previews. |
+| Editor | `App/LensLayer.swift` defines the editor window, toolbox and menu bar controls. `LensLayerDelegate` owns one `Studio` for the lifetime of the app and shuts it down on quit. `App/Inspector.swift` and `App/FeedInspector.swift` handle node settings and previews. |
 | Graph and persistence | `App/Workflow.swift` defines typed nodes, links, validation, example graphs, insertion, arrangement, `Library` and `WorkflowStore`. Each input stores the upstream node ID. Nodes may feed multiple receivers. |
 | Canvas | `App/Canvas.swift` handles AppKit drawing and input. `App/WireLayout.swift` calculates ports and curves from live positions. Drawing, selecting, dropping and reconnecting use the same paths. |
 | Runtime | `App/Studio.swift` coordinates edits, undo, autosave, camera selection, AVFoundation capture, configuration and publishing. Watch `apply`, `configure`, `updateGraphics` and `display` when debugging a stale preview. |
@@ -131,7 +131,7 @@ The app owns capture, editing and rendering. The extension consumes the latest c
 ### Follow a frame
 
 1. `Studio` dispatches camera frames and renderer configuration on the serial capture queue. The camera-off path renders `Samples.scene` for local inspection.
-2. `Renderer` composes video in graph order. Preview frames include all connected branches. Other frames can limit rendering to the selected route. UI updates are throttled to roughly 15 fps and skipped when the UI is busy.
+2. `Renderer` composes video in graph order. Preview frames include all connected branches. UI updates are throttled to roughly 15 fps and skipped when the UI is busy. With the editor closed, `Studio.display` skips thumbnails and renders only the published route. Opening the editor restores previews without restarting feeds or timers.
 3. During publication the host writes only the selected output. A failed frame must never substitute the raw input. A graph edit that changes `publishingRoute` stops publication for review. Repositioning a card, a data refresh or a countdown tick leaves that route intact.
 4. The app group contains `live.bgra`. Its layout is an 8-byte `Double` timestamp in seconds since the reference date followed by one 1280 × 720 BGRA frame at four bytes per pixel. Reader and writer lock the mapped file during transfer. The extension emits black if the frame is unavailable or its age is outside `0..<0.5` seconds. A normal stop clears the file. A crash can leave pixels on disk.
 
@@ -158,6 +158,7 @@ Quit the app before copying or restoring the **whole** library directory. Keep b
 | 0.5–0.6 | Transform nodes require 0.5 or later. Wire paths in 0.6 are calculated at display time. |
 | 0.7 | Countdown nodes require 0.7. Opening a compatible existing library creates `Workflows-before-0.7.json` once. Runtime deadlines and panel state are transient. |
 | 1.0.0 | Same workflow format as 0.7. The camera extension version changes from 0.1 (1) to 1.0.0 (8) with stable IDs and shared channel. |
+| 1.1.0 | App and extension 1.1.0 (9). Existing 1.0.0 workflows and the shared channel remain compatible. Quit from the menu bar before upgrading or restoring the library. |
 
 For rollback, first preserve the current directory separately. Restore the matching older snapshot as `Workflows.json` alongside its assets, then launch the matching app. The automatic snapshots are one-time copies. They can predate later edits. If the editor reports a read-only library, keep the original files and investigate decoding or validation before saving anything.
 
@@ -167,6 +168,7 @@ For rollback, first preserve the current directory separately. Restore the match
 - **Timer** — Drop Countdown on a blue wire. Try a six-second duration with yellow at four seconds and red at one second. Pop it out, minimize the builder, pause, resume and dock. Check the red hold at zero. Reopen the workflow and check the preset is ready.
 - **Branches** — Open the two-output example, hide one layer and confirm that both branches still render. Check Mirror before and after a label. Verify transforms preserve alpha on an image branch.
 - **Live session** — In a controlled call, verify the remote view with a second participant. Check input selection, output switching, re-publishing, a disconnected source, graceful stop and recovery. Confirm that a stopped feed turns black. Synthetic tests do not validate a real calling app.
+- **Menu bar** — Check camera off, local capture and publishing. Close the editor with the red button and ⌘W during a call with a countdown and changing quote. Confirm both update remotely. Choose **Show LensLayer** after closing and minimizing. Verify one editor returns. Try **Stop Publishing**, then **Stop Camera**. Publish again, close the editor, quit from the menu bar and check that output clears. Relaunch with capture and publishing off.
 - **Long session** — Profile dropped frames, CPU and memory with several overlays, a polling source and a running countdown. Compare preview-only and publishing modes.
 
 ## Publishing and future work

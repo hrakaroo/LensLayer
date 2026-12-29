@@ -71,7 +71,7 @@ Drag between matching ports in either direction, or select a source in the inspe
 2. Select Countdown. Set **Duration**, **Yellow at** and **Red at** in whole minutes or `MM:SS`. Choose **Apply & Reset**. The default starts green at `05:00`, turns yellow at `01:00` remaining and holds red at `00:00`. Duration must exceed yellow, which must exceed red. The maximum duration is `99:59`.
 3. Click **Pop out** and minimize the builder using its yellow window button. Use **Start**, **Pause**, **Resume**, **Reset** or **Restart**. The sliders button edits the same preset. **Dock** restores the builder and selects the timer.
 
-Closing the floating window leaves the timer running. Closing the builder ends the session. The virtual camera receives the graphic. Desktop sharing can also reveal visible controls.
+Closing the floating window leaves the timer running. Closing the editor also closes the floating controls while the countdown continues. Minimize the editor to keep the controls visible. The virtual camera receives the graphic. Desktop sharing can also reveal visible controls.
 
 Timers run independently. Connect one timer to several Overlays to synchronize them. Applying a preset resets that timer. Switching workflows or reopening the app restores saved presets in the ready state. Starting, pausing and resetting keep the publishing route intact.
 
@@ -98,7 +98,7 @@ Choose a source and connect its green output to **JSON Extract**. Each source ca
 **Text** replaces `{{value}}` with the selected value. Omit the placeholder for a fixed caption. A label is one line of up to 160 characters and may be truncated to fit. Connect its purple output to the image port of an Overlay.
 
 - File and HTTP reads start when their workflow opens, even when disconnected or with the camera off. Set the interval from 1 to 86,400 seconds. The default is 30 seconds, measured after each read finishes.
-- **Pause** stops reads from one source. Switching workflows or closing the editor stops its reads. A read or extraction failure hides the dynamic label and leaves other layers intact. Polling retries at the next interval.
+- **Pause** stops reads from one source. Switching workflows or quitting LensLayer stops reads for the current workflow. A read or extraction failure hides the dynamic label and leaves other layers intact. Polling retries at the next interval.
 - Use UTF-8 JSON up to 1 MiB. The JSON preview shows the first 4,000 bytes. Replace files atomically where possible. Choose the file again if access is lost.
 - HTTP uses a 15-second resource timeout, declines redirects and uses no cookie store, saved credentials or response cache. For a feed requiring authentication, have a separate process write just the display values to a local JSON file.
 
@@ -110,7 +110,7 @@ Use **Preview** to inspect a local branch. For a publishable branch, add **Video
 
 ## Publish to a calling app
 
-1. Open the [full app](README.md#install-lenslayer-100) from `/Applications`. If you upgraded, update the camera extension too. Open **Setup → Install or update camera**. Follow the macOS prompt and approve LensLayer. On systems with [Login Items & Extensions](https://support.apple.com/guide/mac-help/mtusr003/mac), look under **System Settings → General → Login Items & Extensions → Camera Extensions**. The prompt can vary by macOS version.
+1. Open the [full app](README.md#install-lenslayer-110) from `/Applications`. If you upgraded, update the camera extension too. Open **Setup → Install or update camera**. Follow the macOS prompt and approve LensLayer. On systems with [Login Items & Extensions](https://support.apple.com/guide/mac-help/mtusr003/mac), look under **System Settings → General → Login Items & Extensions → Camera Extensions**. The prompt can vary by macOS version.
 2. Select **Camera**, choose a built-in or connected webcam and click **Start camera**. Allow camera access if asked. Stop the camera before switching devices.
 3. Check the selected Video Out. Click **Publish video** and choose **LensLayer Virtual Camera** as the camera in Zoom. Set your microphone separately. A publishing indicator means LensLayer is writing frames. Verify the result with another participant.
 4. **Stop publishing** keeps the local preview. **Stop camera** returns to the landscape. The sample scene cannot be published. **Setup → Remove camera** requests deactivation of the extension.
@@ -124,6 +124,21 @@ Use **Preview** to inspect a local branch. For a publishable branch, add **Video
 | The camera is absent from Zoom | Check extension approval and reopen the calling app. Follow a macOS restart prompt if shown. |
 | The selected camera shows black | Confirm live input, a connected Video Out and **Publishing**. Check for missing artwork or a recent route change. The extension sends black when frames expire. |
 | A quote disappears | Inspect the source for an error, pause state or stale file access. Verify the field path and the Text template. |
+
+## Menu bar controls
+
+**Closing the editor keeps your session running.** Click the red close button or press **⌘W** in the editor. Any active camera, published video, countdowns and data feeds continue. In 1.0.0, minimize the editor instead.
+
+Click the stacked layers icon in the macOS menu bar to check the camera status. The icon fills in while publishing.
+
+| Action | Result |
+| --- | --- |
+| **Show LensLayer** | Bring back the editor with the same workflow and session. |
+| **Stop Publishing** | Stop the virtual camera feed and keep the physical camera on for local use. |
+| **Stop Camera** | End capture and publishing. Timers and data feeds continue. |
+| **Quit LensLayer** | Save changes, stop capture, publishing and data feeds, and exit. |
+
+The stop commands appear while their respective functions are active. Reopening the editor never starts capture or publishing. After quitting and relaunching, use **Start camera** and **Publish video** again.
 
 ## Privacy and local storage
 

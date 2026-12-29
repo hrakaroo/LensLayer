@@ -3,20 +3,77 @@ import SwiftUI
 
 @main
 struct LensLayer: App {
-    @StateObject private var studio = Studio()
+    @NSApplicationDelegateAdaptor(LensLayerDelegate.self) private var delegate
+    static let editorID = "studio"
+
     var body: some Scene {
-        Window("LensLayer", id: "studio") {
-            Desk(studio: studio)
+        Window("LensLayer", id: Self.editorID) {
+            Desk(studio: delegate.studio)
                 .preferredColorScheme(.dark)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) {
-                    _ in
-                    studio.shutdown()
-                }
-                .onAppear { studio.openEditor() }
+                .onAppear { delegate.studio.openEditor() }
         }
         .defaultSize(width: 1280, height: 770)
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
+
+        MenuBarExtra {
+            CameraMenu(studio: delegate.studio)
+        } label: {
+            CameraMenuIcon(studio: delegate.studio)
+        }
+    }
+}
+
+// The editor can be closed when Quit arrives. Own the session and its cleanup at app scope.
+final class LensLayerDelegate: NSObject, NSApplicationDelegate {
+    let studio = Studio()
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func applicationWillTerminate(_ notification: Notification) { studio.shutdown() }
+}
+
+private extension Studio {
+    var appName: String { previewOnly ? "LensLayer Preview" : "LensLayer" }
+    var cameraStatus: String {
+        if sending { return "Publishing" }
+        return running ? "Camera on · Local only" : "Camera off"
+    }
+    var menuStatus: String { "\(appName) · \(cameraStatus)" }
+}
+
+private struct CameraMenuIcon: View {
+    @ObservedObject var studio: Studio
+    var body: some View {
+        let symbol = studio.sending ? "square.stack.3d.up.fill" : "square.stack.3d.up"
+        if let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: studio.menuStatus) {
+            Image(nsImage: icon).renderingMode(.template)
+                .accessibilityLabel(studio.menuStatus)
+                .help(studio.menuStatus)
+        } else {
+            Text(studio.appName)
+        }
+    }
+}
+
+private struct CameraMenu: View {
+    @ObservedObject var studio: Studio
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(studio.menuStatus)
+        Divider()
+        Button("Show \(studio.appName)") {
+            NSApp.activate()
+            openWindow(id: LensLayer.editorID)
+        }
+        if studio.sending {
+            Button("Stop Publishing") { studio.stopPublishing() }
+        }
+        if studio.running {
+            Button("Stop Camera") { studio.stop() }
+        }
+        Divider()
+        Button("Quit \(studio.appName)") { NSApp.terminate(nil) }
     }
 }
 
@@ -291,7 +348,10 @@ struct Desk: View {
                 .padding(.vertical, 8).padding(.horizontal, 12)
                 .background(Color.tile, in: RoundedRectangle(cornerRadius: 8))
             }.buttonStyle(.plain).disabled(!hasCamera || studio.selected.isEmpty)
-                .help(hasCamera ? "Start or stop live capture" : "Add a Camera node first")
+                .help(
+                    hasCamera
+                        ? "Closing the editor keeps the camera on. Stop it here or in the menu bar."
+                        : "Add a Camera node first")
             Button {
                 studio.toggleOutput()
             } label: {
@@ -376,6 +436,9 @@ struct Desk: View {
                             Text("Drop Countdown on a video wire. Select it and click Pop out to control it separately.")
                             Text("Overlay inputs swap positions to reduce wire crossings.")
                             Text("Changing the active route stops publishing.").foregroundStyle(Color.quiet)
+                            Text(
+                                "Closing this window keeps LensLayer running. Use the layers icon in the menu bar to reopen it, stop the camera or quit."
+                            )
                         }.padding(20)
                     }
                 }

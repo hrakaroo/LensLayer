@@ -8,11 +8,11 @@ Thank you to [Benedikt Terhechte](https://github.com/terhechte) for sharing [Emy
 
 *The editor above uses the built-in landscape, a translucent LensLayer watermark and a fictional ACME quote. [View the full 1280 × 720 frame](docs/images/lenslayer-output.png).*
 
-## Install LensLayer 1.0.0
+## Install LensLayer 1.1.0
 
 LensLayer runs on **macOS 14 or later** on Apple silicon and Intel Macs. The full app includes a virtual camera extension.
 
-1. Look for `LensLayer-1.0.0.dmg` under [GitHub Releases](https://github.com/hrakaroo/LensLayer/releases). If the signed disk image is unavailable, [build the app and extension with Xcode](DEVELOPMENT.md#signed-build).
+1. Download `LensLayer-1.1.0.dmg` from [GitHub Releases](https://github.com/hrakaroo/LensLayer/releases/tag/v1.1.0) or [build the app and extension with Xcode](DEVELOPMENT.md#signed-build).
 2. Drag **LensLayer** to **Applications** and open it there. Upgrading from an earlier build? Quit the old app and [back up your workflows](DEVELOPMENT.md#workflow-compatibility-and-recovery) first.
 3. Choose **Setup → Install or update camera** and follow the macOS approval prompt. See [camera setup and troubleshooting](PROJECT.md#publish-to-a-calling-app).
 
@@ -21,6 +21,8 @@ LensLayer runs on **macOS 14 or later** on Apple silicon and Intel Macs. The ful
 Select your physical camera, click **Start camera**, check **Video Out**, then click **Publish video**. Pick **LensLayer Virtual Camera** in your calling app.
 
 LensLayer provides **one 720p, 30 fps virtual camera**. You can branch the input into several Video Out nodes and switch which one publishes. Changing the active route stops publishing for review. **Not publishing** means video stays local. **Stop publishing** leaves the local preview running. **Stop camera** returns to the sample scene.
+
+**Closing the editor keeps your video, timers and data feeds running.** Click the layers icon in the macOS menu bar to [reopen the editor or stop the camera](PROJECT.md#menu-bar-controls). Quit LensLayer with **⌘Q** to end the session. In 1.0.0, minimize the editor to keep streaming.
 
 ## Try the editor
 
@@ -43,7 +45,7 @@ The two Overlay nodes are named *Watermark* and *Stock quote* in the screenshot.
 
 ## Project notes
 
-[User guide](PROJECT.md) · [Build, test and resume development](DEVELOPMENT.md) · [1.0.0 release notes](docs/releases/v1.0.0.md) · [Version history](CHANGELOG.md) · [Coding agent instructions](AGENTS.md)
+[User guide](PROJECT.md) · [Build, test and resume development](DEVELOPMENT.md) · [1.1.0 release notes](docs/releases/v1.1.0.md) · [Version history](CHANGELOG.md) · [Coding agent instructions](AGENTS.md)
 
 ## License
 

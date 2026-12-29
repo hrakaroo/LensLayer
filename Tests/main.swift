@@ -663,3 +663,39 @@ feeds.sync(ticker)
 precondition(feeds.images.isEmpty && feeds.status[endpoint]?.error == "Paused")
 feeds.cancel()
 print("PASS • local HTTP polling, failure, recovery and pause")
+
+func testBackgroundSession(workflow: Workflow, quote: URL) throws {
+    let directory = root.appendingPathComponent("background")
+    let store = WorkflowStore(directory: directory)
+    // Reuse the saved file workflow, isolated from the studio's real library.
+    var graph = workflow
+    let extractor = graph.nodes.first { $0.kind == .extract }!.id
+    let timer = try graph.add(.countdown, at: .zero, into: Socket(node: graph.program!))
+    try store.save(Library(graph))
+    let studio = Studio(store: store)
+    studio.openEditor()
+    waitUntil("Missing initial previews") {
+        studio.feeds.status[extractor]?.value == "42" && !studio.monitor.frames.isEmpty
+    }
+    studio.countdowns.perform(.start, on: timer)
+    let seconds = studio.countdowns[timer]!.seconds
+    studio.edit(render: false) { $0.name = "Saved on close" }
+    studio.closeEditor()
+    let saved = try store.load(legacyStyle: nil)
+    precondition(saved.active.name == "Saved on close")
+    waitUntil("Previews should be released on close") { studio.monitor.frames.isEmpty }
+    try Data(#"{"price":43}"#.utf8).write(to: quote, options: .atomic)
+    waitUntil("Feeds and timer should keep advancing with the editor closed") {
+        studio.feeds.status[extractor]?.value == "43" && (studio.countdowns[timer]?.seconds ?? seconds) < seconds
+    }
+    precondition(studio.monitor.frames.isEmpty)
+    studio.openEditor()
+    waitUntil("Missing restored previews") { !studio.monitor.frames.isEmpty }
+    precondition(studio.canUndo && !studio.running && !studio.sending)
+    precondition(studio.graph.id == graph.id && studio.countdowns[timer]?.phase == .running)
+    studio.closeEditor()
+    studio.shutdown()
+    precondition(studio.countdowns[timer] == nil && studio.feeds.status.isEmpty)
+    print("PASS • closing, background feeds and timers, reopening and quitting without an editor")
+}
+try testBackgroundSession(workflow: savedTicker.workflows.last!, quote: jsonFile)

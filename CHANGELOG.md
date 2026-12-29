@@ -2,6 +2,12 @@
 
 The app and the camera extension have independent version numbers. The [developer guide](DEVELOPMENT.md#workflow-compatibility-and-recovery) describes workflow backups and compatibility.
 
+## 1.1.0 · December 29, 2026
+
+- Added a layers icon in the macOS menu bar. Check camera status, reopen the editor, stop publishing, stop the camera or quit.
+- Closing the editor now keeps live video, countdowns and data feeds running. Hidden previews stop rendering. Quitting still ends the session.
+- The app and camera extension are 1.1.0 (9). Workflow schema 2 and the shared frame format are unchanged. See the [release notes](docs/releases/v1.1.0.md).
+
 ## 1.0.0 · December 28, 2026
 
 - Prepared the first full release of LensLayer for macOS 14 and later. See the [release notes](docs/releases/v1.0.0.md) for features and installation.
