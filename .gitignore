@@ -1,0 +1,25 @@
+.DS_Store
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Private runtime and signing files
+Workflows.json
+Workflows-before-*.json
+live.bgra
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+.env
+.env.local
+*.cer
+*.certSigningRequest
+*.pfx
+*.key
+*.pem
+*.xcarchive/
+*.dmg
+
+__pycache__/

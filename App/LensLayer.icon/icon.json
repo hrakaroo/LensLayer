@@ -1,0 +1,22 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.04500,0.09500,0.20000,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "LensLayer.png",
+          "name": "LensLayer",
+          "position": {
+            "scale": 1.015,
+            "translation-in-points": [0, 0]
+          }
+        }
+      ],
+      "shadow": { "kind": "neutral", "opacity": 0 },
+      "translucency": { "enabled": false, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}

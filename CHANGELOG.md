@@ -1,0 +1,44 @@
+# LensLayer version history
+
+The app and the camera extension have independent version numbers. The [developer guide](DEVELOPMENT.md#workflow-compatibility-and-recovery) describes workflow backups and compatibility.
+
+## 1.0.0 · December 28, 2026
+
+- Prepared the first full release of LensLayer for macOS 14 and later. See the [release notes](docs/releases/v1.0.0.md) for features and installation.
+- Set the app and camera extension to 1.0.0 (8). The virtual camera IDs, shared frame format and workflow schema 2 are unchanged. Update the extension from Setup when upgrading.
+- Changed the idle status in the full app to **Not publishing**. **Preview only** identifies the separate developer preview.
+- Added universal Release builds from the source ZIP, signature and entitlement checks, disk image packaging and a separate notarization step.
+
+- Added an MIT license for LensLayer, credited Benedikt Terhechte for [Emyn](https://github.com/terhechte/Emyn) and included both MIT notices in the app and preview bundles.
+- Added a README, a two-overlay screenshot and sample output, a user walkthrough and development handoff notes.
+- Switched the built-in JSON example and its test to a fictional ACME quote. Explicitly saved JSON and custom templates remain unchanged.
+
+## 0.7 · December 28, 2026
+
+- Added Countdown graphics, configurable green, yellow and red timing, and a floating control panel that works with the builder minimized.
+- Added one-step countdown insertion on a video wire. Presets persist and running state resets on workflow changes.
+- Kept extension 0.1 and workflow schema 2. Older builds cannot load a library after a Countdown is saved.
+
+## 0.6 · December 28, 2026
+
+- Overlay automatically orders connected ports to reduce crossings. Longer wires can route around cards. Selection and drawing share the same geometry.
+
+## 0.5 · December 26, 2026
+
+- Added Mirror and Flip Vertical to video and image branches, with live bypass and preservation of image transparency.
+
+## 0.4 · December 26, 2026
+
+- Unified image and text compositing in Overlay. Watermark became a shortcut that adds an Image Source and an Overlay. Migrated existing watermark nodes and preserved a rollback copy.
+
+## 0.3 · December 25, 2026
+
+- Added HTTP and JSON file polling, Static JSON, JSON Extract, Text and color-coded connections.
+
+## 0.2 · December 25, 2026
+
+- Introduced saved node workflows, branching, selectable outputs and the macOS app icon.
+
+## 0.1 · December 24, 2026
+
+- Introduced webcam preview, watermark compositing and the 720p virtual camera extension.

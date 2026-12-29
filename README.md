@@ -1,0 +1,52 @@
+# LensLayer
+
+LensLayer is a native macOS app for adding graphics to a webcam feed. Connect a camera to a series of overlays, check the result in the editor, then select **LensLayer Virtual Camera** in Zoom. Your microphone stays in the calling app.
+
+Thank you to [Benedikt Terhechte](https://github.com/terhechte) for sharing [Emyn](https://github.com/terhechte/Emyn) under the MIT License. We adapted Emyn’s Core Media I/O camera provider, extension entry point and parts of its Xcode project for LensLayer.
+
+![LensLayer editor with a camera feeding two overlays and Video Out. A built-in logo supplies the watermark. Static JSON, JSON Extract and Text supply an ACME quote.](docs/images/lenslayer-editor.png)
+
+*The editor above uses the built-in landscape, a translucent LensLayer watermark and a fictional ACME quote. [View the full 1280 × 720 frame](docs/images/lenslayer-output.png).*
+
+## Install LensLayer 1.0.0
+
+LensLayer runs on **macOS 14 or later** on Apple silicon and Intel Macs. The full app includes a virtual camera extension.
+
+1. Look for `LensLayer-1.0.0.dmg` under [GitHub Releases](https://github.com/hrakaroo/LensLayer/releases). If the signed disk image is unavailable, [build the app and extension with Xcode](DEVELOPMENT.md#signed-build).
+2. Drag **LensLayer** to **Applications** and open it there. Upgrading from an earlier build? Quit the old app and [back up your workflows](DEVELOPMENT.md#workflow-compatibility-and-recovery) first.
+3. Choose **Setup → Install or update camera** and follow the macOS approval prompt. See [camera setup and troubleshooting](PROJECT.md#publish-to-a-calling-app).
+
+## Use the virtual camera
+
+Select your physical camera, click **Start camera**, check **Video Out**, then click **Publish video**. Pick **LensLayer Virtual Camera** in your calling app.
+
+LensLayer provides **one 720p, 30 fps virtual camera**. You can branch the input into several Video Out nodes and switch which one publishes. Changing the active route stops publishing for review. **Not publishing** means video stays local. **Stop publishing** leaves the local preview running. **Stop camera** returns to the sample scene.
+
+## Try the editor
+
+Open the full app to explore the sample scene without starting your camera. Developers can also run `./preview.sh` from the source directory with a recent full Xcode installation. This builds **LensLayer Preview**, a separate editor with its own workflows and no virtual camera installation or publishing. It requires no developer account.
+
+### Recreate the screenshot
+
+1. Open the workflow menu at the top left and choose **JSON overlay example…**. Name it **Market update**.
+2. Drag **Watermark** from **Shortcuts** onto the blue wire between **Camera** and **Overlay**. LensLayer inserts an **Image Source** and a second **Overlay** together.
+3. Keep the logo at bottom right and the quote at bottom left. Select **Static JSON** and change `price` to see the label update. Select **Video Out** and press **Space** on the canvas to enlarge the result.
+
+The two Overlay nodes are named *Watermark* and *Stock quote* in the screenshot. The [walkthrough](PROJECT.md#watermark-and-stock-quote) includes the exact settings and explains how to replace the sample with a JSON file or HTTP feed.
+
+## Other workflows
+
+- [Run a speaker countdown](PROJECT.md#speaker-countdown) with green, yellow and red cues. Pop out the controls and minimize the builder.
+- [Mirror the camera](PROJECT.md#mirror-and-flip) before adding text so the label stays readable.
+- [Compare two outputs](PROJECT.md#branches-and-outputs) or use a Preview node for a private branch.
+- [Read a changing value](PROJECT.md#data-sources) from a JSON file or an HTTP endpoint. Configured feeds can run while the camera is off. [Review what gets saved](PROJECT.md#privacy-and-local-storage) before using a real source.
+
+## Project notes
+
+[User guide](PROJECT.md) · [Build, test and resume development](DEVELOPMENT.md) · [1.0.0 release notes](docs/releases/v1.0.0.md) · [Version history](CHANGELOG.md) · [Coding agent instructions](AGENTS.md)
+
+## License
+
+LensLayer is available under the [MIT License](LICENSE).
+
+See the [Emyn copyright and permission notice](THIRD_PARTY_LICENSE.txt) and [source credits](DEVELOPMENT.md#emyn-credits) for the files we adapted.
