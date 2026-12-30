@@ -4,6 +4,20 @@
 
 Use the built-in landscape to set up a workflow before you start your camera. The first workflow has **Camera → Overlay → Video Out**, with an **Image** node connected to the Overlay. The workflow menu at the top left lets you create, duplicate, rename, switch and delete workflows.
 
+## Toolbox
+
+| Section | Tools | How to use them |
+| --- | --- | --- |
+| Sources | Camera, Image, Countdown | Start a video path, supply artwork or [run a timer](#speaker-countdown). |
+| Backgrounds | Blur, Wallpaper | [Change the room behind you](#background-effects) before adding graphics. |
+| Layers | Overlay | Combine blue video with one purple graphic. Chain Overlays for more layers. |
+| Shortcuts | Watermark | [Insert Image and Overlay together](#what-is-a-shortcut). |
+| Data | HTTP Request, JSON File, Static JSON, JSON Extract, Text | [Turn a JSON value into a label](#data-sources). |
+| Transforms | Mirror, Flip Vertical, Crop & Zoom, Color Correction | [Reflect a video or graphic](#mirror-and-flip) or [adjust video framing and color](#framing-and-color). |
+| Destinations | Preview, Video Out, Record to File, Snapshot | [Compare branches and select the virtual camera feed](#branches-and-outputs) or [save an MP4 or PNG](#recordings-and-snapshots). |
+
+If you remember an older name, you can still search for **Image Source**, **Background Blur** or **Replace Background**.
+
 ## Watermark and stock quote
 
 Here is a sample frame from the [editor screenshot](docs/images/lenslayer-editor.png). The landscape and logo ship with LensLayer. The quote is fictional and uses local sample data.
@@ -60,7 +74,8 @@ Drag between matching ports in either direction, or select a source in the inspe
 | Action | Control |
 | --- | --- |
 | Place a tool | Drag from the toolbox. Click a tool to add near the selection and arrange the graph. |
-| Insert on a wire | Drop a compatible tool on it or right-click the wire. |
+| Insert on a wire | Drop a compatible effect on the wire or right-click the wire to choose one. |
+| Branch to a file | Drop **Record to File** or **Snapshot** on a blue wire. The original connection stays in place. |
 | Pan, zoom or fit | Drag the background, pinch or hold Command while scrolling, or press **F** to fit. |
 | Reorganize | **Arrange** lays out the graph from left to right. |
 | Enlarge a preview | Double-click a node or select it and press **Space** on the canvas. |
@@ -74,7 +89,7 @@ Find **Blur** and **Wallpaper** under **Backgrounds**, just below **Sources**. *
 1. Turn off background effects in Zoom. Start the physical camera in LensLayer so you can check your outline.
 2. Drop **Blur** or **Wallpaper** on the blue wire **before the first Overlay**. For example, use **Camera → Blur → Overlay → Video Out** and connect your watermark to the purple Overlay input. You can also select Video Out and click a background tool to insert it before the first Overlay on that path.
 3. Adjust **Blur strength**, or choose **Choose image…** for a replacement photo. LensLayer copies imported artwork into the library and center-crops it to fill the video. Replacement starts with the built-in landscape. Connect an Image node to the purple input to share a photo across branches. Return to the built-in or chosen image using the Image menu.
-4. Review Video Out and click **Publish video**. Changing the wiring stops publishing for review. Adjusting the controls or toggling **Enabled** keeps the route intact.
+4. Review Video Out and click **Publish video**. Changing the connections on the selected Video Out path stops publishing for review. Adjusting the controls or toggling **Enabled** keeps the route intact.
 
 | Control | What to look for |
 | --- | --- |
@@ -102,7 +117,7 @@ Timers run independently. Connect one timer to several Overlays to synchronize t
 **Mirror** swaps left and right. **Flip Vertical** swaps top and bottom. Chain both for a 180° rotation. Use **Enabled** to compare the live result with the original.
 
 - For a mirrored camera with readable labels, use **Camera → Mirror → Overlay → Video Out**. To reflect the complete composition, put Mirror after the last Overlay.
-- Drop a transform onto a purple wire to change only the graphic and preserve transparency. A disconnected transform lets you choose **Video** or **Image** in the inspector.
+- Drop **Mirror** or **Flip Vertical** onto a purple wire to reflect just the graphic and preserve transparency. When disconnected, either tool lets you choose **Video** or **Image** in the inspector. **Crop & Zoom** and **Color Correction** work only on blue video wires.
 - On a split path, drop onto a specific wire to affect only that branch. A transform before the split affects every downstream node.
 
 ## Data sources
@@ -149,7 +164,7 @@ To save a clean recording while showing a watermark in Zoom, start with **Camera
 1. Drop **Record to File** on the wire **before Overlay**. Choose a folder in its inspector, start the camera, then click **Start recording**. You can record one branch at a time. Each take creates a timestamped, video-only H.264 MP4 at 1280 × 720 and up to 30 fps.
 2. Drop **Snapshot** on the wire **after Overlay**. Select **Take snapshot** to save a full-resolution PNG with the watermark. With the camera off, this saves the sample scene. You can choose a separate folder for each destination.
 3. Publish **Video Out** to Zoom whenever you're ready. Publishing and recording operate independently. You can also record the watermarked version by placing Record to File after Overlay.
-4. Click **Stop recording** in the inspector, status bar or menu bar. Use **Show last file in Finder** in the inspector to find the result.
+4. Click **Stop recording** in the inspector, status bar or menu bar. Once the file finishes saving, use **Show last file in Finder** in the inspector to locate it during this session.
 
 Connecting a destination never starts recording. Closing the editor keeps the recording going. Rewiring its input path, switching workflows, stopping the camera or quitting finishes the current take. If folder access expires, click **Change…** to select the folder again. Saved files stay in the chosen folders when you delete a workflow.
 
@@ -168,11 +183,12 @@ Connecting a destination never starts recording. Closing the editor keeps the re
 | Setup and Publish are disabled | LensLayer Preview only runs the local editor. Use the signed app to publish. |
 | The camera is absent from Zoom | Check extension approval and reopen the calling app. Follow a macOS restart prompt if shown. |
 | The selected camera shows black | Confirm live input, a connected Video Out and **Publishing**. Check for missing artwork or a recent route change. The extension sends black when frames expire. |
+| **Start recording** is disabled | Start the physical camera, check the blue path to Record to File and resolve any missing artwork. Wait for the previous recording to finish saving. |
 | A quote disappears | Inspect the source for an error, pause state or stale file access. Verify the field path and the Text template. |
 
 ## Menu bar controls
 
-**Closing the editor keeps your session running.** Click the red close button or press **⌘W** in the editor. Any active camera, published video, recording, countdowns and data feeds continue. In 1.0.0, minimize the editor instead.
+**Closing the editor keeps your session running.** Click the red close button or press **⌘W** in the editor. Any active camera, published video, recording, countdowns and data feeds continue.
 
 Click the stacked layers icon in the macOS menu bar to check the camera status. The icon fills in while publishing and changes to a record symbol during a recording.
 
@@ -183,7 +199,7 @@ Click the stacked layers icon in the macOS menu bar to check the camera status. 
 | **Take Snapshot** | Save the frame from a Snapshot destination. |
 | **Stop Publishing** | Stop the virtual camera feed and keep the physical camera on for local use. |
 | **Stop Camera** | End capture, recording and publishing. Timers and data feeds continue. |
-| **Quit LensLayer** | Save changes, stop capture, publishing and data feeds, and exit. |
+| **Quit LensLayer** | Save changes, finish any recording, stop capture, publishing and data feeds, and exit. |
 
 The stop commands appear while their respective functions are active. Reopening the editor never starts capture or publishing. After quitting and relaunching, use **Start camera** and **Publish video** again.
 

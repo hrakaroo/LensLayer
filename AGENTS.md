@@ -1,19 +1,24 @@
 # Working on LensLayer
 
-LensLayer is a native macOS app with a SwiftUI editor, an AppKit graph canvas and a Core Media I/O camera extension. This repository is self-contained. Run commands from the directory containing `LensLayer.xcodeproj`.
+LensLayer is a native macOS app with a SwiftUI editor, an AppKit graph canvas and a Core Media I/O camera extension.
 
 ## Start here
 
-- Read [README.md](README.md) for the product, [PROJECT.md](PROJECT.md) for exact UI behavior and [DEVELOPMENT.md](DEVELOPMENT.md) for the architecture and recovery procedure. [CHANGELOG.md](CHANGELOG.md) records version history and migration details.
-- Check `git status -sb` and `git log -5 --oneline`. Preserve unrelated edits. A clean checkout and the docs should be sufficient to resume work without previous chats, temporary scripts or a sibling project.
-- The 1.2.0 baseline has one physical input and one virtual camera with selectable branches. The next unverified items are a real second-viewer call and sustained performance under load. See [manual checks](DEVELOPMENT.md#manual-checks).
+1. Open the LensLayer checkout containing this file and `LensLayer.xcodeproj`. Run `git rev-parse --show-toplevel`, `git status -sb` and `git log -5 --oneline`. Preserve unrelated edits. This checkout contains all the source needed to resume.
+2. The last published baseline is [v1.2.0](https://github.com/hrakaroo/LensLayer/releases/tag/v1.2.0) at `3718e16`. The host and bundled extension are both **1.2.0 (14)**, with workflow schema **2**. Run `git diff --stat v1.2.0..HEAD` to see changes since release. [Check installed versions separately](DEVELOPMENT.md#check-installed-versions).
+3. See [Resume work](DEVELOPMENT.md#resume-work) for the tested toolchain, verification status and first local run. Start with `./test.sh`. Use [the architecture map](DEVELOPMENT.md#architecture) to locate the relevant Swift files, [PROJECT.md](PROJECT.md) for UI behavior and [CHANGELOG.md](CHANGELOG.md) for compatibility history.
+4. If resuming verification, the main open checks are a second Mac, a remote viewer and sustained recording under load. See [manual checks](DEVELOPMENT.md#manual-checks). Use the offline sample for routine edits.
+
+## Product scope
+
+One physical camera can feed many branches. Only the selected Video Out publishes to the single virtual camera. One **Record to File** branch can save a video-only H.264 MP4 independently. Snapshot saves PNGs and works with the camera-off sample. See the [toolbox](PROJECT.md#toolbox) for the supported tools.
 
 ## Iterate and verify
 
 - Use `./test.sh` for the Swift integration suite. It needs a macOS graphics session, Python 3 and loopback access. Add new model or renderer files to the explicit compiler list in `test.sh` when needed.
 - Use `./preview.sh` for the separate sandboxed preview. Quit an earlier **preview** before rebuilding it. Use the built-in landscape, logo and Static JSON for demonstrations. Keep the live app, saved workflows and camera extension undisturbed during ordinary development.
 - For app, UI or extension changes, also check the [Xcode build](DEVELOPMENT.md#signed-build). The preview script and tests do not build the extension. For a local upgrade, check the version, back up the app and library, verify signatures and confirm that capture is idle before replacement.
-- Report which checks ran, which were skipped and whether an installed build changed. Keep setup steps, examples and release notes aligned with code changes.
+- Report which checks ran, which were skipped and whether an installed build changed. Keep [README.md](README.md), the user guide and developer guide aligned with code changes. Refresh this handoff and the changelog when the release baseline changes.
 
 ## Invariants to preserve
 
@@ -28,7 +33,7 @@ LensLayer is a native macOS app with a SwiftUI editor, an AppKit graph canvas an
 
 ## Release checks
 
-Read [the release procedure](DEVELOPMENT.md#release-procedure) before packaging. Keep both Xcode targets, `release.py` and release notes aligned. Use `python3 release.py prepare` to test the staged source ZIP and produce a private archive and local disk image. Keep signing, Apple submission and GitHub publication separate. Only share a disk image from `dist/` after notarization and a clean installation test. Never upload `local/` or an Xcode archive.
+Read [the release procedure](DEVELOPMENT.md#release-procedure) before packaging. Keep both Xcode targets, `release.py` and release notes aligned. Use `python3 release.py prepare` to test the staged source ZIP and produce a private archive and local disk image. Keep signing, Apple submission and GitHub publication separate. Use a new version for each release. Preserve published tags and their downloads. Only share a disk image from `dist/` after notarization and a clean installation test. Never upload `local/` or an Xcode archive.
 
 ## Public materials
 

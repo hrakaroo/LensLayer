@@ -4,12 +4,27 @@
 
 ## Resume work
 
-The 1.2.0 source baseline builds both the host and extension as **1.2.0 (14)** using workflow schema **2**. See [release notes](docs/releases/v1.2.0.md) and [version history](CHANGELOG.md). Check the versions actually installed before upgrading. No sibling repository, running server or previous build directory is needed.
+[v1.2.0](https://github.com/hrakaroo/LensLayer/releases/tag/v1.2.0) is published from `3718e16`. The app and bundled camera extension are **1.2.0 (14)**. The workflow schema is **2**. Use `main` for ongoing development and the tag to reproduce the released source. The checkout is self-contained. No previous build directory, sibling repository or running server is needed.
 
-1. From the repository root, check `git status -sb` and `git log -5 --oneline`. Compare the code with the last working version before touching signing or storage.
-2. On macOS, check `xcodebuild -version`, `xcrun swiftc --version` and `python3 --version`. Select a full Xcode installation that supports the `.icon` asset in `App/`. Both targets have a macOS 14 deployment target. The last local build used Xcode 27.3 and Swift 6.4.4 on Apple silicon. Earlier toolchains have not been verified.
-3. Run `./test.sh`. For UI work, run `./preview.sh` and [recreate the sample](PROJECT.md#watermark-and-stock-quote). This avoids replacing a working camera installation.
-4. Pick a small change and add a regression test at the nearest boundary. Check the [manual scenarios](#manual-checks) relevant to that change before switching builds.
+Open the directory containing `LensLayer.xcodeproj` and [AGENTS.md](AGENTS.md). For a fresh checkout, run `git clone https://github.com/hrakaroo/LensLayer.git` and `cd LensLayer`. In an existing checkout, check for local edits before changing branches or pulling.
+
+```sh
+git status -sb
+git log -5 --oneline
+git diff --stat v1.2.0..HEAD
+xcodebuild -version
+xcrun swiftc --version
+python3 --version
+./test.sh
+```
+
+Use a full Xcode installation that supports the `.icon` asset in `App/`. The 1.2.0 toolchain was verified with Xcode 27.3, Swift 6.4.4 and Python 3.9.6 on Apple silicon. Both targets support macOS 14 and later.
+
+**First local run.** Quit any previous LensLayer Preview, run `./preview.sh` and leave the camera off. [Recreate the watermark and quote](PROJECT.md#watermark-and-stock-quote), change `price` to `99.5` and check for **ACME $99.50**. Drop **Snapshot** after the final Overlay and save a PNG in a temporary folder. Check that both graphics appear. This exercises the editor and renderer without replacing the installed app or registering an extension.
+
+**Verification at handoff.** All 16 test groups passed from a clean export of `v1.2.0`. Apple accepted the signed disk image. The stapled image and a clean app copy passed Gatekeeper on the build Mac. The public downloads matched the release checksums. See [version history](CHANGELOG.md) for coverage and [release notes](docs/releases/v1.2.0.md) for upgrade guidance.
+
+**Still unverified.** Test installation on another Mac and run a long call with an independent viewer while recording a clean branch. See [manual checks](#manual-checks). For new work, use the [architecture map](#architecture) to find the relevant files and add a regression test alongside the change.
 
 ### Local editor and tests
 
@@ -21,7 +36,7 @@ The 1.2.0 source baseline builds both the host and extension as **1.2.0 (14)** u
 
 Use a macOS graphics session for AppKit and Core Image. The tests exercise graph validation, wire hit testing, migrations, rendering, shared frames, timers and feeds with temporary files and synthetic images. They leave the physical camera and installed extension alone. A sandbox that blocks listening on loopback will prevent the HTTP fixture from starting.
 
-The preview uses a separate bundle ID and container. The preview script removes the shared app group and system extension install entitlements. The editor can still open a webcam or poll configured feeds. Use a fresh sample workflow for screenshots.
+The preview uses a separate bundle ID and container. The preview script removes the shared app group and system extension install entitlements. It cannot install or publish to the virtual camera. It can still open a webcam, poll configured feeds and save local MP4 or PNG files. Use a fresh sample workflow for screenshots.
 
 ## Signed build
 
@@ -50,56 +65,79 @@ codesign --verify --deep --strict "$app"
 codesign --verify --strict "$app"/Contents/Library/SystemExtensions/*.systemextension
 ```
 
-For a local installation, end any live session, wait for **Saved** and quit the old app. Back up the app outside `/Applications` and [preserve the workflow library](#workflow-compatibility-and-recovery). Copy the verified app to `/Applications`. Open that copy and follow the [camera setup steps](PROJECT.md#publish-to-a-calling-app). Check `systemextensionsctl list` for the LensLayer extension if approval is unclear. A local signing check does not establish that a binary is ready for public distribution.
+For a local installation, end any live session, wait for **Saved** and quit the old app. Back up the app outside `/Applications` and [preserve the workflow library](#workflow-compatibility-and-recovery). Copy the verified app to `/Applications`. Open that copy and follow the [camera setup steps](PROJECT.md#publish-to-a-calling-app). A local signing check does not establish that a binary is ready for public distribution.
+
+### Check installed versions
+
+The app in Applications and the extension that macOS has activated can have different versions. Check both before diagnosing an upgrade.
+
+```sh
+info=/Applications/LensLayer.app/Contents/Info.plist
+plutil -extract CFBundleShortVersionString raw "$info"
+plutil -extract CFBundleVersion raw "$info"
+systemextensionsctl list | grep -i LensLayer
+```
+
+Look for the **activated enabled** entry. An older entry waiting for removal can also appear. To request an update, use **Setup → Install or update camera** in the installed app and follow the macOS prompts. Recheck the active version afterwards.
 
 ## Release procedure
 
-Run commands from the LensLayer repository on a Mac with Xcode, Python 3.9 or later, a graphics session and the signing setup described under [Signed build](#signed-build). The app and extension each use Hardened Runtime. The release script expects the same version and build number on both. For the next release, update both targets in Debug and Release, `VERSION` and `BUILD` in [release.py](release.py), the changelog and the versioned notes under `docs/releases/`. Review the staged files, including the notices and sample images.
+Use this procedure for a **new release**. The [1.2.0 release](https://github.com/hrakaroo/LensLayer/releases/tag/v1.2.0) is complete. Keep published tags and artifacts unchanged. The script runs locally and never pushes to GitHub or replaces an installed app.
 
 ### Prepare locally
 
+Run from the repository root on a Mac with the [signing setup](#signed-build), Xcode, Python 3.9 or later and a graphics session. The app and extension both use Hardened Runtime.
+
+1. Choose a new version and increment the build number. Update `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` for both Xcode targets in Debug and Release. Match `VERSION` and `BUILD` in [release.py](release.py).
+2. Update the README, user guide, changelog and `docs/releases/v<version>.md`. Check versioned links and anchors. Stage only the intended changes and review the notices and screenshots.
+3. Confirm the tag is unused and the output directory is new. The script packages the **Git index**. Unstaged edits or untracked, non-ignored files block every stage. Preserve any previous archive and notarization record.
+
 ```sh
-python3 release.py prepare
+version=$(python3 -B -c 'import release; print(release.VERSION)')
+git status -sb
+git diff --cached --check
+git diff --cached --stat
+git tag --list "v$version"
 ```
 
-This uses the Git index. Review `git diff --cached` before preparing a new commit. Unstaged changes and untracked files block the build. From an existing tag, use a clean checkout. Each run needs a fresh version directory. Move a previous run aside first to preserve its archive and notarization record.
-
-The script extracts the exact source ZIP, runs `./test.sh`, archives the universal Release scheme and verifies both binaries, entitlements and license resources. It creates the following under `.build/release/1.2.0/`.
+After reviewing `git diff --cached`, run `python3 release.py prepare`. This extracts the staged source ZIP, runs `./test.sh`, archives the universal Release scheme and verifies both binaries, entitlements and license resources. Under `.build/release/<version>/` you will find the following files.
 
 | Path | Purpose |
 | --- | --- |
 | `LensLayer.xcarchive` | Private Xcode archive for distribution export. Keep it with its debug symbols. |
-| `local/` | Private build products, a development-signed app in a `LOCAL-ONLY.dmg`, and later the signed submission and Apple response. |
-| `release-notes.md` | Copy of the [release text](docs/releases/v1.2.0.md) to use on GitHub. |
+| `local/` | Private development build, `LOCAL-ONLY.dmg` and later the signed submission and Apple response. |
+| `release-notes.md` | Copy of the versioned release notes to use on GitHub. |
 | `dist/` | Source ZIP and SHA-256 checksums. The public disk image appears only after notarization passes. |
 
-Commit the verified tree and tag that commit `v1.2.0`. Packaging and notarization require the same tree, tag and source ZIP. A successful local build alone does not qualify the app for distribution.
+Commit the verified tree and create an annotated tag for that new commit with `git tag -a "v$version" -m "LensLayer $version"`. Packaging and notarization require the tag to point at HEAD, a matching Git tree and the unchanged source ZIP. If you start a new shell, set `version` again using the command above.
 
 ### Sign for direct distribution
 
-Use the project team’s [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/). The Account Holder can create it in [Xcode’s certificate manager](https://developer.apple.com/documentation/xcode/sharing-your-teams-signing-certificates) under Settings → Apple Accounts → team → Manage Certificates → +. Store the private key securely and keep it out of Git. Check for a usable identity on the build Mac.
+Use a [Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) and its matching private key for the archive’s team. Check for a usable identity on the build Mac before exporting.
 
 ```sh
 security find-identity -v -p codesigning | grep 'Developer ID Application'
-python3 release.py package
 ```
 
-Xcode exports the app and embedded camera extension for Developer ID distribution. The app needs a distribution profile authorizing system extension installation. If signing resources are missing, check both targets and the team in Xcode. To let Xcode contact Apple and manage provisioning resources, run `python3 release.py package --provision`. The script checks both signatures and timestamps before creating and signing a disk image. Signing uses Apple’s timestamp service.
+A separate signing keychain can coexist with the login keychain. If the expected identity is missing, check the certificate and private key in Keychain Access, unlock the signing keychain and verify that it is in the user search list with `security list-keychains -d user`. Keep keys and passwords out of Git. Enter passwords only in trusted local prompts.
+
+Run `python3 release.py package`. Xcode automatically selects signing resources for the app and embedded extension. The app needs a distribution profile authorizing system extension installation. To allow Xcode to update provisioning resources, use `python3 release.py package --provision`. The script verifies signatures and timestamps, then signs the disk image with the first matching Developer ID Application identity for that team. Check the intended identity if several match.
 
 ### Notarize and publish
 
-Create a named Keychain profile once per build Mac. Enter credentials only in the interactive prompt. With an Apple Account, use an app-specific password. The second command sends the signed disk image to [Apple’s notary service](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+Use an existing Keychain profile for [Apple’s notary service](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). If setting up a new build Mac, create one interactively with `xcrun notarytool store-credentials LensLayer`. With an Apple Account, use an app-specific password. Substitute the actual profile name for `LensLayer` if different.
 
 ```sh
-xcrun notarytool store-credentials LensLayer
 python3 release.py notarize LensLayer
-cd .build/release/1.2.0/dist
-shasum -a 256 -c SHA256SUMS
+(cd ".build/release/$version/dist" && shasum -a 256 -c SHA256SUMS)
 ```
 
-The script waits for acceptance, staples and validates the ticket, checks Gatekeeper and updates the final checksums. If Apple rejects a submission, inspect `local/notary.json` and retrieve the log with `xcrun notarytool log SUBMISSION_ID --keychain-profile LensLayer`. Fix the reported issue and prepare a new build. Preserve the original records.
+Check that Apple accepted the submission and that **both** the source ZIP and DMG passed the checksum check. Before acceptance the checksum file covers only the source ZIP. The script staples and validates the ticket, checks Gatekeeper and updates the checksums. On rejection, inspect `local/notary.json` and retrieve the log with `xcrun notarytool log SUBMISSION_ID --keychain-profile LensLayer`. Preserve those records when preparing a corrected build.
 
-Before publishing, test the downloaded image on a separate Mac. Check a fresh install, extension approval, upgrade from the previous app, the [manual checks](#manual-checks) and a remote viewer. Record the actual test results and remaining limitations. Push the reviewed commit and tag to the intended repository, then create a regular GitHub release for that tag. Use `release-notes.md` for the description and attach only the final contents of `dist/`. The script never pushes to GitHub or replaces an installed app.
+1. Test a clean copy from the final disk image, extension approval and upgrade from the previous app. Run the relevant [manual checks](#manual-checks). Record actual results and any gaps, including whether you tested on a second Mac and with a remote viewer.
+2. Once publication is authorized, push the reviewed commit and its new tag to the intended repository. Create a GitHub draft for that tag with `release-notes.md` as its description.
+3. Attach only the final `dist/` files — the notarized DMG, source ZIP and `SHA256SUMS`. Check the draft, then publish as a regular release. Keep the archive and `local/` private.
+4. Download the three public assets to a fresh directory. Run `shasum -a 256 -c SHA256SUMS` there and compare the checksums with the original `dist/` copy. Check that the README download points to the published DMG. Record the new tag, commit and actual verification results in [AGENTS.md](AGENTS.md) and [Resume work](#resume-work) on `main`.
 
 ## Emyn credits
 
@@ -141,7 +179,7 @@ Changing the frame dimensions, timestamp, pixel format or file layout is a cross
 
 ### Background processing
 
-For each enabled quality level, the first live frame seeds a stateful `VNGeneratePersonSegmentationRequest`. Subsequent frames use the latest completed result while one request at a time runs on a worker queue. The renderer shares a mask between branches of the same quality, mirrors or flips it with the upstream video and blends at most two masks for smoothing. Stopping capture drops the session. The camera-off landscape skips Vision.
+For each enabled quality level, the first live frame seeds a stateful `VNGeneratePersonSegmentationRequest`. Subsequent frames use the latest completed result while one request at a time runs on a worker queue. The renderer shares a mask between branches of the same quality, applies upstream crops, mirrors and vertical flips to it in graph order and blends at most two masks for smoothing. Stopping capture drops the session. The camera-off landscape skips Vision.
 
 Blur excludes the person before blurring the room to reduce color bleed, then composites the sharp foreground. Replacement caches a centered, aspect-fill image until its source changes. Place both effects upstream of Overlay. Test a moving subject as well as static edges, because video cadence and mask update cadence can differ.
 
@@ -160,7 +198,7 @@ Folder bookmarks require user-selected read/write access in the app sandbox. Kee
 
 ## Workflow compatibility and recovery
 
-The signed host and standalone preview each use their own sandbox container. Inside its `Data/Library/Application Support/LensLayer/` directory, `Workflows.json` holds the active library. UUID-named PNGs hold imported graphics. The shared app group stores the frame separately.
+The signed host and standalone preview each use their own sandbox container. Find the host’s `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project or the preview’s `CFBundleIdentifier` in `preview.sh`. The active library is `~/Library/Containers/<bundle-id>/Data/Library/Application Support/LensLayer/Workflows.json`. UUID-named PNGs hold imported graphics. The shared app group stores the frame separately.
 
 Quit the app before copying or restoring the **whole** library directory. Keep backups private. Restoring JSON alone may lose the artwork it references. File bookmarks may need to be selected again, especially after a signing or container change.
 
@@ -186,7 +224,7 @@ For rollback, first preserve the current directory separately. Restore the match
 - **Branches** — Open the two-output example, hide one layer and confirm that both branches still render. Check Mirror before and after a label. Verify transforms preserve alpha on an image branch.
 - **Live session** — In a controlled call, verify the remote view with a second participant. Check input selection, output switching, re-publishing, a disconnected source, graceful stop and recovery. Confirm that a stopped feed turns black. Synthetic tests do not validate a real calling app.
 - **Menu bar** — Check camera off, local capture and publishing. Close the editor with the red button and ⌘W during a call with a countdown and changing quote. Confirm both update remotely. Choose **Show LensLayer** after closing and minimizing. Verify one editor returns. Try **Stop Publishing**, then **Stop Camera**. Publish again, close the editor, quit from the menu bar and check that output clears. Relaunch with capture and publishing off.
-- **Long session** — Profile dropped frames, CPU and memory with several overlays, a polling source and a running countdown. Compare preview-only and publishing modes.
+- **Long session** — Branch Record to File before the watermark and running countdown. Publish the decorated branch. Have the remote viewer confirm the watermark stays visible and the timer keeps counting down with the editor closed. Reopen the editor, stop recording, check the full MP4 for playback and confirm neither graphic is present. Compare CPU, memory and dropped frames with and without publishing.
 
 ## Publishing and future work
 
@@ -196,4 +234,4 @@ For documentation images, use the built-in scene, logo and fictional Static JSON
 
 For a release, record the app and extension versions independently, the exact checks completed and any migration requirements in [CHANGELOG.md](CHANGELOG.md). Keep a known-good Git reference and a local app backup.
 
-The next useful verification is a long call with both branches and an independent viewer. Possible future changes include a rolling chart fed by a numeric value, authenticated feeds with credentials kept outside workflow JSON, and independent virtual devices. Multiple devices would need distinct device identities, frame channels and publishing state. Multiple Video Out nodes currently select a single device.
+Ideas for later include a lower-third graphic, a rolling chart fed by a numeric value, authenticated feeds with credentials kept outside workflow JSON, and independent virtual devices. Multiple devices would need distinct device identities, frame channels and publishing state. Multiple Video Out nodes currently select a single device.
